@@ -1,0 +1,7 @@
+year,source_file,regional_observations,finite_ssha,ssha_flag_good,ssha_flag_bad,surface_filter_pass,accepted
+2019,S3A_20190422_enhanced_measurement.nc,28,18,18,0,18,18
+2020,S3B_20200926_enhanced_measurement.nc,18,7,6,1,6,6
+2021,S3_2021_enhanced_measurement.nc,25,25,25,0,25,25
+2023,S3_2023_enhanced_measurement.nc,28,19,19,0,19,19
+2024,S3A_20241202_enhanced_measurement.nc,24,23,20,3,20,20
+2025,S3_2025_enhanced_measurement.nc,33,33,33,0,33,33

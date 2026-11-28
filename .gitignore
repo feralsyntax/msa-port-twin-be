@@ -236,3 +236,5 @@ data/raw/copernicus/copernicus_*.nc
 # Temporary Kaggle real-data training package
 kaggle_real_fno/
 kaggle_real_fno.tar.gz
+
+data/raw/sentinel3/a
