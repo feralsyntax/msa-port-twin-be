@@ -239,3 +239,7 @@ kaggle_real_fno.tar.gz
 
 data/raw/sentinel3/a
 data/raw/sentinel3/
+
+# ERA5 daily wind source data
+data/raw/era5_daily_wind/*.zip
+data/raw/era5_daily_wind/*.part
