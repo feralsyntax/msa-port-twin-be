@@ -258,3 +258,6 @@ data/processed/marine/shallow_water/*.nc
 
 # Experiment B preparation
 kaggle_experiment_b.zip
+
+## FNO Checkpoints
+artifacts/*.pt
