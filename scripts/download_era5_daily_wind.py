@@ -1,7 +1,11 @@
 import calendar
 import csv
 import hashlib
+import io
 import zipfile
+
+import numpy as np
+import xarray as xr
 from datetime import date, datetime, timezone
 from pathlib import Path
 
@@ -61,7 +65,7 @@ def save_manifest(records):
             writer.writerow(records[key])
 
 
-def valid_archive(path):
+def valid_archive(path, expected_dates):
     if not path.is_file() or path.stat().st_size == 0:
         return False
 
@@ -71,12 +75,74 @@ def valid_archive(path):
                 return False
 
             netcdf_files = [
-                name for name in archive.namelist() if name.lower().endswith(".nc")
+                name for name in archive.namelist()
+                if name.lower().endswith(".nc")
             ]
 
-            return len(netcdf_files) >= 2
+            if len(netcdf_files) != 2:
+                return False
 
-    except (zipfile.BadZipFile, OSError):
+            components = {}
+
+            for name in netcdf_files:
+                with archive.open(name) as member:
+                    dataset = xr.open_dataset(io.BytesIO(member.read()))
+                    dataset.load()
+
+                variables = set(dataset.data_vars)
+
+                if "u10" in variables:
+                    component = "u10"
+                elif "v10" in variables:
+                    component = "v10"
+                else:
+                    dataset.close()
+                    return False
+
+                if component in components:
+                    dataset.close()
+                    return False
+
+                if "valid_time" not in dataset.coords:
+                    dataset.close()
+                    return False
+
+                actual_dates = np.datetime_as_string(
+                    dataset["valid_time"].values.astype("datetime64[D]"),
+                    unit="D",
+                ).tolist()
+
+                if actual_dates != expected_dates:
+                    dataset.close()
+                    return False
+
+                values = dataset[component].values
+
+                if not np.isfinite(values).all():
+                    dataset.close()
+                    return False
+
+                components[component] = {
+                    "dates": actual_dates,
+                    "latitude": dataset["latitude"].values.copy(),
+                    "longitude": dataset["longitude"].values.copy(),
+                }
+
+                dataset.close()
+
+            if set(components) != {"u10", "v10"}:
+                return False
+
+            u = components["u10"]
+            v = components["v10"]
+
+            return (
+                u["dates"] == v["dates"]
+                and np.array_equal(u["latitude"], v["latitude"])
+                and np.array_equal(u["longitude"], v["longitude"])
+            )
+
+    except Exception:
         return False
 
 
@@ -115,7 +181,15 @@ def main():
 
         total += 1
 
-        if valid_archive(target):
+        expected_dates = [
+            day.isoformat()
+            for day in (
+                first_day.fromordinal(first_day.toordinal() + offset)
+                for offset in range((last_day - first_day).days + 1)
+            )
+        ]
+
+        if valid_archive(target, expected_dates):
             print(f"[SKIP] {month_key}: existing archive is valid")
 
             records[month_key] = {
@@ -166,7 +240,7 @@ def main():
                 result = client.retrieve(DATASET, request)
                 result.download(str(temporary))
 
-                if not valid_archive(temporary):
+                if not valid_archive(temporary, expected_dates):
                     raise RuntimeError(
                         "Downloaded archive failed ZIP/NetCDF validation"
                     )
