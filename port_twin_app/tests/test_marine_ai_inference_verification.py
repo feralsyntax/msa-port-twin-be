@@ -211,7 +211,7 @@ class TrainedMarineFNOAPITests(APITestCase):
         sample = prepared.split.test[0]
         request = sample.request
 
-        with override_settings(MARINE_DATA_MAX_AGE_HOURS=24 * 30):
+        with override_settings(MARINE_DATA_MAX_AGE_HOURS=24 * 60):
             response = self.client.post(
                 "/api/v1/marine-predictions/create/",
                 make_api_payload(request),
