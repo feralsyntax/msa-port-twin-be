@@ -1,0 +1,39 @@
+{
+  "model_version": "fno-real-b-0.1.0",
+  "samples_evaluated": 359,
+  "fno_metrics": {
+    "zos": {
+      "mae": 0.016155635938048363,
+      "rmse": 0.021378830075263977
+    },
+    "uo": {
+      "mae": 0.06516796350479126,
+      "rmse": 0.0860387459397316
+    },
+    "vo": {
+      "mae": 0.10278475284576416,
+      "rmse": 0.13811463117599487
+    }
+  },
+  "persistence_metrics": {
+    "zos": {
+      "mae": 0.01679421216249466,
+      "rmse": 0.022705713286995888
+    },
+    "uo": {
+      "mae": 0.07597033679485321,
+      "rmse": 0.10294575989246368
+    },
+    "vo": {
+      "mae": 0.10796906054019928,
+      "rmse": 0.14611682295799255
+    }
+  },
+  "rmse_improvement_percent": {
+    "zos": 5.843829678285636,
+    "uo": 16.423225172550104,
+    "vo": 5.476571157243303
+  },
+  "fno_beats_persistence": true,
+  "evaluation_note": "Evaluation uses the supplied real-data samples and ocean cells only. Persistence repeats the initial Copernicus state across all six forecast days. Results do not establish operational navigation or safety-system accuracy."
+}

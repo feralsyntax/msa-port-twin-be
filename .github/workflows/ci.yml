@@ -3,15 +3,90 @@ name: Backend CI
 on:
   pull_request:
     branches:
-        - main
+      - main
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  test:
-    name: Test, lint and migration checks
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: requirements-lint.txt
+
+      - name: Install lint dependencies
+        run: pip install -r requirements-lint.txt
+
+      - name: Run lint checks
+        run: |
+          ruff check port_twin_app port_twin_proj scripts \
+            --select E4,E7,E9,F
+
+  migrations:
+    name: Django checks and migrations
+    runs-on: ubuntu-latest
+
+    env:
+      MODE: test
+      DEBUG: "False"
+      SECRET_KEY: ci-test-secret-key
+      ALLOWED_HOSTS: localhost,127.0.0.1
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/port_twin_test
+      MARINE_AI_BACKEND: local
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install geospatial system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            gdal-bin \
+            libgdal-dev \
+            libgeos-dev \
+            libproj-dev
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-data.txt
+            requirements-ci.txt
+
+      - name: Install CI dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-ci.txt
+
+      - name: Install CPU-only PyTorch
+        run: |
+          pip install \
+            --index-url https://download.pytorch.org/whl/cpu \
+            torch==2.14.1
+
+      - name: Run Django system checks
+        run: python manage.py check
+
+      - name: Check migrations
+        run: python manage.py makemigrations --check --dry-run
+
+  tests:
+    name: Django test suite
     runs-on: ubuntu-latest
 
     services:
@@ -40,11 +115,45 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
-    
+
+      - name: Download marine FNO artifacts
+        run: |
+          mkdir -p \
+            artifacts \
+            data/processed/marine \
+            data/raw/copernicus \
+            data/raw/gebco
+
+          BASE_URL="https://github.com/feralsyntax/msa-port-twin-be/releases/download/marine-fno-checkpoint-v1"
+
+          curl --fail --location --retry 3 \
+            "$BASE_URL/marine_fno_residual.pt" \
+            --output artifacts/marine_fno_residual.pt
+
+          curl --fail --location --retry 3 \
+            "$BASE_URL/mombasa_training_dataset.npz" \
+            --output data/processed/marine/mombasa_training_dataset.npz
+
+          curl --fail --location --retry 3 \
+            "$BASE_URL/copernicus_c3aba26804f0488e86a8513e71ac2a57.nc" \
+            --output data/raw/copernicus/copernicus_c3aba26804f0488e86a8513e71ac2a57.nc
+
+          curl --fail --location --retry 3 \
+            "$BASE_URL/gebco_2026_mombasa_extended.nc" \
+            --output data/raw/gebco/gebco_2026_mombasa_extended.nc
+
+          echo "15df5dfd8be15c2b28b52660ffde4918056e7fc6ed7883caf08f597a2113e20d  artifacts/marine_fno_residual.pt" | sha256sum --check
+
+          echo "877320526e63f9f1ac3b753f4bf20c9605571b49f37411ebdb5b077fb8f8a067  data/processed/marine/mombasa_training_dataset.npz" | sha256sum --check
+
+          echo "c86a3d1100c52272284257496f6870351d4abb311382749ee43df4022c38be6f  data/raw/copernicus/copernicus_c3aba26804f0488e86a8513e71ac2a57.nc" | sha256sum --check
+
+          echo "96c4c53aaf8d98f88bf503ba3f6bbd4bd487522e79a5c10a9b7dfd6886e5831b  data/raw/gebco/gebco_2026_mombasa_extended.nc" | sha256sum --check
+
       - name: Install geospatial system dependencies
         run: |
-            sudo apt-get update
-            sudo apt-get install -y \
+          sudo apt-get update
+          sudo apt-get install -y \
             gdal-bin \
             libgdal-dev \
             libgeos-dev \
@@ -70,17 +179,6 @@ jobs:
           pip install \
             --index-url https://download.pytorch.org/whl/cpu \
             torch==2.14.1
-
-      - name: Run lint checks
-        run: |
-          ruff check port_twin_app port_twin_proj scripts \
-            --select E4,E7,E9,F
-
-      - name: Run Django system checks
-        run: python manage.py check
-
-      - name: Check migrations
-        run: python manage.py makemigrations --check --dry-run
 
       - name: Run test suite
         run: python manage.py test

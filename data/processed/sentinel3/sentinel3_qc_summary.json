@@ -1,0 +1,73 @@
+{
+  "region": {
+    "west": 39.0,
+    "east": 41.0,
+    "south": -5.0,
+    "north": -3.0
+  },
+  "quality_control": {
+    "finite_ssha_01_ku": true,
+    "quality_ssha_01_ku": 0,
+    "surf_type_01": 0,
+    "surf_class_01": 0
+  },
+  "excluded_years": {
+    "2022": "The inspected sample lacks quality_ssha_01_ku."
+  },
+  "products": {
+    "2019": {
+      "source_file": "S3A_20190422_enhanced_measurement.nc",
+      "regional_observations": 28,
+      "finite_ssha": 18,
+      "good_ssha_flag": 18,
+      "bad_ssha_flag": 0,
+      "surface_filter_excluded": 0,
+      "accepted_observations": 18
+    },
+    "2020": {
+      "source_file": "S3B_20200926_enhanced_measurement.nc",
+      "regional_observations": 18,
+      "finite_ssha": 7,
+      "good_ssha_flag": 6,
+      "bad_ssha_flag": 1,
+      "surface_filter_excluded": 0,
+      "accepted_observations": 6
+    },
+    "2021": {
+      "source_file": "S3_2021_enhanced_measurement.nc",
+      "regional_observations": 25,
+      "finite_ssha": 25,
+      "good_ssha_flag": 25,
+      "bad_ssha_flag": 0,
+      "surface_filter_excluded": 0,
+      "accepted_observations": 25
+    },
+    "2023": {
+      "source_file": "S3_2023_enhanced_measurement.nc",
+      "regional_observations": 28,
+      "finite_ssha": 19,
+      "good_ssha_flag": 19,
+      "bad_ssha_flag": 0,
+      "surface_filter_excluded": 0,
+      "accepted_observations": 19
+    },
+    "2024": {
+      "source_file": "S3A_20241202_enhanced_measurement.nc",
+      "regional_observations": 24,
+      "finite_ssha": 23,
+      "good_ssha_flag": 20,
+      "bad_ssha_flag": 3,
+      "surface_filter_excluded": 0,
+      "accepted_observations": 20
+    },
+    "2025": {
+      "source_file": "S3_2025_enhanced_measurement.nc",
+      "regional_observations": 33,
+      "finite_ssha": 33,
+      "good_ssha_flag": 33,
+      "bad_ssha_flag": 0,
+      "surface_filter_excluded": 0,
+      "accepted_observations": 33
+    }
+  }
+}

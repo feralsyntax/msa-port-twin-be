@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<informationPackage xmlns="http://www.eumetsat.int/sip">
+    <dataSection>
+        <dataObject ID="S3B_SR_2_WAT____20221022T190651_20221022T195132_20221117T132325_2681_072_027______MAR_O_NT_005.SEN3/standard_measurement.nc">
+            <fileType>Data</fileType>
+            <format>NetCDF</format>
+            <size>3775460</size>
+            <path>S3B_SR_2_WAT____20221022T190651_20221022T195132_20221117T132325_2681_072_027______MAR_O_NT_005.SEN3/standard_measurement.nc</path>
+        </dataObject>
+        <dataObject ID="S3B_SR_2_WAT____20221022T190651_20221022T195132_20221117T132325_2681_072_027______MAR_O_NT_005.SEN3/reduced_measurement.nc">
+            <fileType>Data</fileType>
+            <format>NetCDF</format>
+            <size>357798</size>
+            <path>S3B_SR_2_WAT____20221022T190651_20221022T195132_20221117T132325_2681_072_027______MAR_O_NT_005.SEN3/reduced_measurement.nc</path>
+        </dataObject>
+        <dataObject ID="S3B_SR_2_WAT____20221022T190651_20221022T195132_20221117T132325_2681_072_027______MAR_O_NT_005.SEN3/xfdumanifest.xml">
+            <fileType>Data</fileType>
+            <format>XML</format>
+            <size>104027</size>
+            <path>S3B_SR_2_WAT____20221022T190651_20221022T195132_20221117T132325_2681_072_027______MAR_O_NT_005.SEN3/xfdumanifest.xml</path>
+        </dataObject>
+        <dataObject ID="S3B_SR_2_WAT____20221022T190651_20221022T195132_20221117T132325_2681_072_027______MAR_O_NT_005.SEN3/enhanced_measurement.nc">
+            <fileType>Data</fileType>
+            <format>NetCDF</format>
+            <size>29952633</size>
+            <path>S3B_SR_2_WAT____20221022T190651_20221022T195132_20221117T132325_2681_072_027______MAR_O_NT_005.SEN3/enhanced_measurement.nc</path>
+        </dataObject>
+    </dataSection>
+    <eopmetadataSection>
+        <path>EOPMetadata.xml</path>
+    </eopmetadataSection>
+</informationPackage>

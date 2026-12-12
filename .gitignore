@@ -229,3 +229,35 @@ data/raw/copernicus/mombasa_glorys_hindcast_test_20221001_20221003.nc
 data/raw/copernicus/mombasa_merged_sea_level_test_20221001_20221003.nc
 data/raw/copernicus/mombasa_ocean_tide_202210.nc
 data/raw/era5/mombasa_era5_wind_20221001_20221003.nc
+
+# Downloaded Copernicus historical reanalysis data
+data/raw/copernicus/copernicus_*.nc
+kaggle_experiment_b/data/*
+
+# Temporary Kaggle real-data training package
+kaggle_real_fno/
+kaggle_real_fno.tar.gz
+
+data/raw/sentinel3/a
+data/raw/sentinel3/
+
+# ERA5 daily wind source data
+data/raw/era5_daily_wind/*.zip
+data/raw/era5_daily_wind/*.part
+
+# Downloaded scientific source data
+data/raw/sentinel3/*.zip
+data/raw/sentinel3/*.nc
+data/raw/copernicus/*.nc
+data/raw/era5_daily_wind/*.zip
+data/raw/era5_daily_wind/*.part
+
+# Generated marine training datasets and scenarios
+data/processed/marine/*.npz
+data/processed/marine/shallow_water/*.nc
+
+# Experiment B preparation
+kaggle_experiment_b.zip
+
+## FNO Checkpoints
+artifacts/*.pt
