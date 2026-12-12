@@ -1,0 +1,2 @@
+# CI linting
+ruff==0.14.10
