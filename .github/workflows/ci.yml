@@ -1,4 +1,3 @@
-
 name: Backend CI
 
 on:
@@ -119,21 +118,37 @@ jobs:
 
       - name: Download marine FNO artifacts
         run: |
-          mkdir -p artifacts data/processed/marine
+          mkdir -p \
+            artifacts \
+            data/processed/marine \
+            data/raw/copernicus \
+            data/raw/gebco
+
+          BASE_URL="https://github.com/feralsyntax/msa-port-twin-be/releases/download/marine-fno-checkpoint-v1"
 
           curl --fail --location --retry 3 \
-            "https://github.com/feralsyntax/msa-port-twin-be/releases/download/marine-fno-checkpoint-v1/marine_fno_residual.pt" \
+            "$BASE_URL/marine_fno_residual.pt" \
             --output artifacts/marine_fno_residual.pt
 
           curl --fail --location --retry 3 \
-            "https://github.com/feralsyntax/msa-port-twin-be/releases/download/marine-fno-checkpoint-v1/mombasa_training_dataset.npz" \
+            "$BASE_URL/mombasa_training_dataset.npz" \
             --output data/processed/marine/mombasa_training_dataset.npz
 
-          echo "15df5dfd8be15c2b28b52660ffde4918056e7fc6ed7883caf08f597a2113e20d  artifacts/marine_fno_residual.pt" \
-            | sha256sum --check
+          curl --fail --location --retry 3 \
+            "$BASE_URL/copernicus_c3aba26804f0488e86a8513e71ac2a57.nc" \
+            --output data/raw/copernicus/copernicus_c3aba26804f0488e86a8513e71ac2a57.nc
 
-          echo "877320526e63f9f1ac3b753f4bf20c9605571b49f37411ebdb5b077fb8f8a067  data/processed/marine/mombasa_training_dataset.npz" \
-            | sha256sum --check
+          curl --fail --location --retry 3 \
+            "$BASE_URL/gebco_2026_mombasa_extended.nc" \
+            --output data/raw/gebco/gebco_2026_mombasa_extended.nc
+
+          echo "15df5dfd8be15c2b28b52660ffde4918056e7fc6ed7883caf08f597a2113e20d  artifacts/marine_fno_residual.pt" | sha256sum --check
+
+          echo "877320526e63f9f1ac3b753f4bf20c9605571b49f37411ebdb5b077fb8f8a067  data/processed/marine/mombasa_training_dataset.npz" | sha256sum --check
+
+          echo "c86a3d1100c52272284257496f6870351d4abb311382749ee43df4022c38be6f  data/raw/copernicus/copernicus_c3aba26804f0488e86a8513e71ac2a57.nc" | sha256sum --check
+
+          echo "96c4c53aaf8d98f88bf503ba3f6bbd4bd487522e79a5c10a9b7dfd6886e5831b  data/raw/gebco/gebco_2026_mombasa_extended.nc" | sha256sum --check
 
       - name: Install geospatial system dependencies
         run: |
