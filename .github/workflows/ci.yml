@@ -44,12 +44,20 @@ jobs:
 
       - name: Download marine FNO checkpoint
         run: |
-          mkdir -p artifacts
+          mkdir -p artifacts data/processed/marine
+
           curl --fail --location --retry 3 \
             "https://github.com/feralsyntax/msa-port-twin-be/releases/download/marine-fno-checkpoint-v1/marine_fno_residual.pt" \
             --output artifacts/marine_fno_residual.pt
 
+          curl --fail --location --retry 3 \
+            "https://github.com/feralsyntax/msa-port-twin-be/releases/download/marine-fno-checkpoint-v1/mombasa_training_dataset.npz" \
+            --output data/processed/marine/mombasa_training_dataset.npz
+
           echo "15df5dfd8be15c2b28b52660ffde4918056e7fc6ed7883caf08f597a2113e20d  artifacts/marine_fno_residual.pt" \
+            | sha256sum --check
+
+          echo "877320526e63f9f1ac3b753f4bf20c9605571b49f37411ebdb5b077fb8f8a067  data/processed/marine/mombasa_training_dataset.npz" \
             | sha256sum --check
 
       - name: Install geospatial system dependencies
