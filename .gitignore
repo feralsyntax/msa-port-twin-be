@@ -256,8 +256,5 @@ data/raw/era5_daily_wind/*.part
 data/processed/marine/*.npz
 data/processed/marine/shallow_water/*.nc
 
-# Experimental model checkpoints
-artifacts/*.pt
-
 # Experiment B preparation
 kaggle_experiment_b.zip
