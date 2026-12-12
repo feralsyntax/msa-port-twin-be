@@ -243,3 +243,17 @@ data/raw/sentinel3/
 # ERA5 daily wind source data
 data/raw/era5_daily_wind/*.zip
 data/raw/era5_daily_wind/*.part
+
+# Downloaded scientific source data
+data/raw/sentinel3/*.zip
+data/raw/sentinel3/*.nc
+data/raw/copernicus/*.nc
+data/raw/era5_daily_wind/*.zip
+data/raw/era5_daily_wind/*.part
+
+# Generated marine training datasets and scenarios
+data/processed/marine/*.npz
+data/processed/marine/shallow_water/*.nc
+
+# Experimental model checkpoints
+artifacts/*.pt
