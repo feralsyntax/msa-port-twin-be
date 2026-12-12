@@ -232,6 +232,7 @@ data/raw/era5/mombasa_era5_wind_20221001_20221003.nc
 
 # Downloaded Copernicus historical reanalysis data
 data/raw/copernicus/copernicus_*.nc
+kaggle_experiment_b/data/*
 
 # Temporary Kaggle real-data training package
 kaggle_real_fno/
@@ -257,3 +258,6 @@ data/processed/marine/shallow_water/*.nc
 
 # Experimental model checkpoints
 artifacts/*.pt
+
+# Experiment B preparation
+kaggle_experiment_b.zip
