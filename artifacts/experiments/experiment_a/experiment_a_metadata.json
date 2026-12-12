@@ -1,0 +1,48 @@
+{
+  "experiment": "A",
+  "model_version": "fno-real-0.1.0",
+  "dataset_version": "copernicus-reanalysis-2020-2025",
+  "input_contract": "marine-fno-real-1.0",
+  "architecture": {
+    "width": 24,
+    "modes_x": 8,
+    "modes_y": 8,
+    "layers": 4
+  },
+  "training": {
+    "epochs": 20,
+    "learning_rate": 0.001,
+    "batch_size": 16,
+    "device": "cuda",
+    "seed": 42,
+    "num_workers": 0
+  },
+  "samples": {
+    "train": 1455,
+    "validation": 360,
+    "test": 359
+  },
+  "best_epoch": 19,
+  "best_validation_loss": 0.13986258370720822,
+  "checkpoint_sha256": "5baaab0019e042214fcaeb02fb69ec95da55ab38878b10ac7ea96a8c01ad73c0",
+  "test_overall_metrics": [
+    {
+      "variable": "zos (m)",
+      "fno_rmse": 0.02250077575445175,
+      "persistence_rmse": 0.022705713286995888,
+      "improvement_pct": 0.9025813457333998
+    },
+    {
+      "variable": "uo (m/s)",
+      "fno_rmse": 0.08527794480323792,
+      "persistence_rmse": 0.1029457151889801,
+      "improvement_pct": 17.162220256869364
+    },
+    {
+      "variable": "vo (m/s)",
+      "fno_rmse": 0.1358053982257843,
+      "persistence_rmse": 0.14611683785915375,
+      "improvement_pct": 7.056982469952533
+    }
+  ]
+}
