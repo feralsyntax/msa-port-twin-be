@@ -270,3 +270,46 @@ class TrainedMarineFNOAPITests(APITestCase):
         self.assertEqual(detail_response.data["id"], str(prediction.pk))
         self.assertEqual(detail_response.data["model_version"], RESIDUAL_MODEL_VERSION)
         self.assertEqual(detail_response.data["result_data"], result)
+
+        self.assertIsNotNone(detail_response.data["inference_seconds"])
+        self.assertGreaterEqual(detail_response.data["inference_seconds"], 0)
+        self.assertEqual(detail_response.data["inference_backend"], "local")
+
+    def test_failed_inference_does_not_record_timing(self):
+        request = make_request()
+        prepared_inputs = make_prepared_inputs(request)
+
+        with patch(
+            "port_twin_app.views.prepare_marine_prediction_inputs",
+            return_value=prepared_inputs,
+        ):
+            response = self.client.post(
+                "/api/v1/marine-predictions/create/",
+                make_api_payload(request),
+                format="json",
+            )
+
+        self.assertEqual(response.status_code, status.HTTP_202_ACCEPTED)
+
+        prediction = MarinePrediction.objects.get()
+
+        with patch(
+            "port_twin_app.services.marine_ai.prediction_execution"
+            ".get_configured_marine_inference_service"
+        ) as mock_service_factory:
+            mock_service = mock_service_factory.return_value
+            mock_service.predict.side_effect = RuntimeError(
+                "Simulated inference failure"
+            )
+
+            with self.assertRaises(RuntimeError):
+                execute_marine_prediction(str(prediction.id))
+
+        prediction.refresh_from_db()
+
+        self.assertEqual(
+            prediction.status,
+            MarinePrediction.Status.FAILED,
+        )
+        self.assertIsNone(prediction.inference_seconds)
+        self.assertIsNone(prediction.inference_backend)
