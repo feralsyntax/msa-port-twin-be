@@ -3,24 +3,30 @@
 import argparse
 import csv
 import json
+import sys
 from pathlib import Path
 
 import numpy as np
 import torch
 
-from port_twin_app.services.marine_ai.model_b import (
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
+from port_twin_app.services.marine_ai.model_b import (  # noqa: E402
     load_checkpoint as load_checkpoint_b,
 )
-from port_twin_app.services.marine_ai.model_real import (
+from port_twin_app.services.marine_ai.model_real import (  # noqa: E402
     FORECAST_STEPS,
 )
-from port_twin_app.services.marine_ai.model_real import (
+from port_twin_app.services.marine_ai.model_real import (  # noqa: E402
     load_checkpoint as load_checkpoint_a,
 )
-from port_twin_app.services.marine_ai.preparation_b import (
+from port_twin_app.services.marine_ai.preparation_b import (  # noqa: E402
     prepare_marine_fno_b_dataset,
 )
-from port_twin_app.services.marine_ai.preparation_real import (
+from port_twin_app.services.marine_ai.preparation_real import (  # noqa: E402
     prepare_marine_fno_real_dataset,
 )
 
