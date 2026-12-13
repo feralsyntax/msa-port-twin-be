@@ -59,7 +59,15 @@ def execute_marine_prediction(prediction_id):
 
     try:
         request = _build_prediction_request(prediction)
-        service = get_configured_marine_inference_service()
+        profile_snapshot = prediction.input_data.get("model_profile", {})
+        profile_id = profile_snapshot.get("profile_id")
+
+        if not profile_id:
+            raise ValueError(
+                "Prediction does not contain a pinned marine AI model profile."
+            )
+
+        service = get_configured_marine_inference_service(profile_id=profile_id)
         result = service.predict(request)
 
         result.validate_against(request)
