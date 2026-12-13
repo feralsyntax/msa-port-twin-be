@@ -16,12 +16,12 @@ from port_twin_app.services.marine_ai.profiles import (
 @lru_cache(maxsize=4)
 def get_marine_inference_service(
     checkpoint_path,
-    profile_id,
     backend="local",
     endpoint_url="",
     token="",
     timeout=30.0,
     model_version="modelarts-unknown",
+    profile_id="fno-0.4.0",
 ):
     """Return the inference service for a validated model profile."""
     profile = get_serving_profile(profile_id)
