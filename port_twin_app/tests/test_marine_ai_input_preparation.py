@@ -395,3 +395,49 @@ class MarineInputPreparationTests(SimpleTestCase):
                 self.start_time_iso,
                 domain="mombasa_harbour",
             )
+
+    def test_accepts_historical_reanalysis_without_retrieved_at(self):
+        provenance = {
+            "provider": "Copernicus Marine",
+            "dataset_id": "MERCATOR GLORYS12V1",
+            "dataset_version": "GLORYS12V1",
+            "source_version": "2.5.0",
+            "data_mode": "historical_reanalysis",
+            "assembled_at": timezone.now().isoformat(),
+            "file_path": str(self.copernicus_path),
+            "variables": ["zos", "uo", "vo"],
+        }
+
+        provenance_path = self.copernicus_path.with_suffix(".provenance.json")
+        provenance_path.write_text(
+            json.dumps(provenance),
+            encoding="utf-8",
+        )
+
+        prepared = prepare_marine_prediction_inputs(self.start_time_iso)
+
+        self.assertEqual(
+            prepared.input_data["source_data"]["marine"]["data_mode"],
+            "historical_reanalysis",
+        )
+
+    def test_rejects_historical_provenance_with_future_assembly_time(self):
+        provenance = {
+            "provider": "Copernicus Marine",
+            "dataset_id": "MERCATOR GLORYS12V1",
+            "dataset_version": "GLORYS12V1",
+            "data_mode": "historical_reanalysis",
+            "assembled_at": (timezone.now() + timedelta(hours=1)).isoformat(),
+        }
+
+        provenance_path = self.copernicus_path.with_suffix(".provenance.json")
+        provenance_path.write_text(
+            json.dumps(provenance),
+            encoding="utf-8",
+        )
+
+        with self.assertRaisesRegex(
+            MarineInputUnavailable,
+            "assembly timestamp is in the future",
+        ):
+            prepare_marine_prediction_inputs(self.start_time_iso)
