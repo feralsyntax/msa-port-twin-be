@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   lint:
-    name: Lint
+    name: Linting
     runs-on: ubuntu-latest
 
     steps:
@@ -26,7 +26,9 @@ jobs:
           cache-dependency-path: requirements-lint.txt
 
       - name: Install lint dependencies
-        run: pip install -r requirements-lint.txt
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-lint.txt
 
       - name: Run lint checks
         run: |
@@ -40,7 +42,6 @@ jobs:
     env:
       MODE: test
       DEBUG: "False"
-      SECRET_KEY: ci-test-secret-key
       ALLOWED_HOSTS: localhost,127.0.0.1
       DATABASE_URL: postgres://postgres:postgres@localhost:5432/port_twin_test
       MARINE_AI_BACKEND: local
@@ -79,6 +80,10 @@ jobs:
             --index-url https://download.pytorch.org/whl/cpu \
             torch==2.14.1
 
+      - name: Generate temporary Django secret key
+        run: |
+          echo "SECRET_KEY=$(python -c 'import secrets; print(secrets.token_urlsafe(50))')" >> "$GITHUB_ENV"
+
       - name: Run Django system checks
         run: python manage.py check
 
@@ -86,7 +91,7 @@ jobs:
         run: python manage.py makemigrations --check --dry-run
 
   tests:
-    name: Django test suite
+    name: Test suite
     runs-on: ubuntu-latest
 
     services:
@@ -95,7 +100,7 @@ jobs:
         env:
           POSTGRES_DB: port_twin_test
           POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
+          POSTGRES_PASSWORD: "${{ github.run_id }}-${{ github.run_attempt }}"
         ports:
           - 5432:5432
         options: >-
@@ -107,9 +112,8 @@ jobs:
     env:
       MODE: test
       DEBUG: "False"
-      SECRET_KEY: ci-test-secret-key
       ALLOWED_HOSTS: localhost,127.0.0.1
-      DATABASE_URL: postgres://postgres:postgres@localhost:5432/port_twin_test
+      DATABASE_URL: "postgres://postgres:${{ github.run_id }}-${{ github.run_attempt }}@localhost:5432/port_twin_test"
       MARINE_AI_BACKEND: local
 
     steps:
@@ -180,5 +184,9 @@ jobs:
             --index-url https://download.pytorch.org/whl/cpu \
             torch==2.14.1
 
-      - name: Run test suite
+      - name: Generate temporary Django secret key
+        run: |
+          echo "SECRET_KEY=$(python -c 'import secrets; print(secrets.token_urlsafe(50))')" >> "$GITHUB_ENV"
+
+      - name: Run Django test suite
         run: python manage.py test
