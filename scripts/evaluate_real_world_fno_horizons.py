@@ -47,9 +47,15 @@ def validate_alignment(samples_a, samples_b):
         ):
             raise ValueError(f"Test targets differ at index {index}.")
 
+        if not np.array_equal(
+            sample_a.inputs[3] > 0.5,
+            sample_b.inputs[3] > 0.5,
+        ):
+            raise ValueError(f"Ocean masks differ at index {index}.")
+
         if not np.allclose(
-            sample_a.inputs[3:6],
-            sample_b.inputs[3:6],
+            sample_a.inputs[4:6],
+            sample_b.inputs[4:6],
             rtol=0,
             atol=1e-7,
         ):
@@ -220,8 +226,17 @@ def main():
     targets = np.stack([sample.target for sample in samples_a])
     masks = np.stack([sample.inputs[3] > 0.5 for sample in samples_a])
 
-    if not np.isfinite(targets[:, :, :, masks[0]]).all():
-        raise ValueError("Test targets contain invalid ocean values.")
+    for index, mask in enumerate(masks):
+        if not np.array_equal(mask, masks[0]):
+            raise ValueError(f"Ocean mask changes at test sample {index}.")
+
+        if not np.isfinite(targets[index, :, :, mask]).all():
+            raise ValueError(
+                f"Test targets contain invalid ocean values at sample {index}."
+            )
+
+        if np.isfinite(targets[index, :, :, ~mask]).any():
+            raise ValueError(f"Land targets must be NaN at test sample {index}.")
 
     # Persistence repeats the initial Copernicus state for all six days.
     persistence = np.repeat(
