@@ -101,9 +101,56 @@ class Command(BaseCommand):
             if np.isnat(times).any():
                 raise CommandError("The combined dataset contains invalid timestamps.")
 
-            if np.unique(times).size != times.size:
-                raise CommandError(
-                    "Duplicate timestamps exist across the monthly source files."
+            # Check every duplicate timestamp before removing anything.
+            unique_times, first_indices, counts = np.unique(
+                times,
+                return_index=True,
+                return_counts=True,
+            )
+
+            duplicate_times = unique_times[counts > 1]
+
+            if duplicate_times.size:
+                self.stdout.write(
+                    f"Checking {duplicate_times.size} duplicated timestamps..."
+                )
+
+                for timestamp in duplicate_times:
+                    matching_indices = np.flatnonzero(times == timestamp)
+                    reference_index = matching_indices[0]
+
+                    for variable in ("zos", "uo", "vo"):
+                        reference_values = np.asarray(
+                            combined[variable].isel(time=reference_index).values
+                        )
+
+                        for duplicate_index in matching_indices[1:]:
+                            duplicate_values = np.asarray(
+                                combined[variable].isel(time=duplicate_index).values
+                            )
+
+                            if not np.array_equal(
+                                reference_values,
+                                duplicate_values,
+                                equal_nan=True,
+                            ):
+                                raise CommandError(
+                                    "Conflicting duplicate observations found: "
+                                    f"timestamp={timestamp}, variable={variable}. "
+                                    "Resolve the source data before building the dataset."
+                                )
+
+                # All duplicate observations are identical. Keep their first occurrence.
+                keep_indices = np.sort(first_indices)
+                removed_count = times.size - keep_indices.size
+
+                combined = combined.isel(time=keep_indices)
+                times = np.asarray(combined.time.values)
+
+                self.stdout.write(
+                    self.style.SUCCESS(
+                        f"Removed {removed_count} identical duplicate observations."
+                    )
                 )
 
             # The source archive is expected to contain uninterrupted daily data.
