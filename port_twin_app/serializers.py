@@ -961,6 +961,8 @@ class AISDataStatusSerializer(serializers.Serializer):
 
 class AIModelStatusSerializer(serializers.Serializer):
     backend = serializers.CharField()
+    selected_profile = serializers.CharField()
+    profile_supported = serializers.BooleanField()
     configured = serializers.BooleanField()
     readiness = serializers.CharField()
     configured_model_version = serializers.CharField(allow_blank=True)
