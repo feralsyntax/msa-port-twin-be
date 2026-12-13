@@ -1,5 +1,7 @@
 import logging
+import time
 
+from django.conf import settings
 from django.db import transaction
 
 from port_twin_app.models import MarinePrediction
@@ -68,6 +70,9 @@ def execute_marine_prediction(prediction_id):
             )
 
         service = get_configured_marine_inference_service(profile_id=profile_id)
+        inference_started = time.perf_counter()
+        result = service.predict(request)
+        inference_seconds = time.perf_counter() - inference_started
         result = service.predict(request)
 
         result.validate_against(request)
@@ -90,6 +95,8 @@ def execute_marine_prediction(prediction_id):
             prediction.prediction_mode = getattr(service, "prediction_mode", "residual")
             prediction.status = MarinePrediction.Status.COMPLETED
             prediction.error_message = ""
+            prediction.inference_seconds = inference_seconds
+            prediction.inference_backend = settings.MARINE_AI_BACKEND
             prediction.save(
                 update_fields=[
                     "result_data",
@@ -98,6 +105,8 @@ def execute_marine_prediction(prediction_id):
                     "prediction_mode",
                     "status",
                     "error_message",
+                    "inference_seconds",
+                    "inference_backend",
                 ]
             )
 
