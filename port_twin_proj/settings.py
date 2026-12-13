@@ -284,6 +284,11 @@ MARINE_AI_CHECKPOINT = config(
     default=str(BASE_DIR / "artifacts" / "marine_fno_residual.pt"),
 )
 
+MARINE_AI_MODEL_PROFILE = config(
+    "MARINE_AI_MODEL_PROFILE",
+    default="fno-0.4.0",
+).strip()
+
 MARINE_AI_BACKEND = (
     config(
         "MARINE_AI_BACKEND",

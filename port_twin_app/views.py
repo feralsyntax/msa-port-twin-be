@@ -52,7 +52,6 @@ from port_twin_app.serializers import (
     VesselResponseSerializer,
     safe_simulation_error_message,
 )
-from port_twin_app.services.marine_ai.contracts import CONTRACT_VERSION
 from port_twin_app.services.marine_ai.django_service import (
     get_configured_marine_inference_service,
 )
@@ -60,9 +59,9 @@ from port_twin_app.services.marine_ai.input_preparation import (
     MarineInputUnavailable,
     prepare_marine_prediction_inputs,
 )
-from port_twin_app.services.marine_ai.model import (
-    PREDICTION_MODE_RESIDUAL,
-    RESIDUAL_MODEL_VERSION,
+from port_twin_app.services.marine_ai.profiles import (
+    get_serving_profile,
+    profile_metadata,
 )
 from port_twin_app.tasks import (
     execute_marine_prediction_task,
@@ -735,47 +734,51 @@ class DataStatusAPIView(APIView):
         checkpoint_path = Path(settings.MARINE_AI_CHECKPOINT)
         endpoint_configured = bool(settings.MARINE_AI_MODELARTS_ENDPOINT.strip())
 
-        if backend == "local":
-            if not checkpoint_path.is_file():
-                configured = False
-                readiness = "unavailable"
-                configured_version = ""
-            else:
-                try:
-                    inference_service = get_configured_marine_inference_service()
-                except Exception as exc:  # noqa: BLE001
-                    logger.warning(
-                        "Local marine AI checkpoint could not be loaded: %s",
-                        exc,
-                    )
+        try:
+            profile = get_serving_profile(settings.MARINE_AI_MODEL_PROFILE)
+        except ValueError as exc:
+            configured = False
+            readiness = "unsupported_profile"
+            configured_version = ""
+            selected_profile = settings.MARINE_AI_MODEL_PROFILE
+            profile_supported = False
+            logger.warning("Marine AI profile is unavailable: %s", exc)
+        else:
+            selected_profile = profile.profile_id
+            profile_supported = profile.serving_supported
+
+            if backend == "local":
+                if not checkpoint_path.is_file():
                     configured = False
-                    readiness = "invalid_checkpoint"
+                    readiness = "unavailable"
                     configured_version = ""
                 else:
-                    configured_version = inference_service.model_version
-
-                    checkpoint_is_valid = (
-                        inference_service.model_version == RESIDUAL_MODEL_VERSION
-                        and inference_service.prediction_mode
-                        == PREDICTION_MODE_RESIDUAL
-                        and inference_service.contract_version == CONTRACT_VERSION
-                    )
-
-                    configured = checkpoint_is_valid
-                    readiness = "ready" if checkpoint_is_valid else "invalid_checkpoint"
-                    if not checkpoint_is_valid:
-                        logger.warning(
-                            "Local marine AI checkpoint metadata does not match "
-                            "the expected model version, prediction mode, and contract."
+                    try:
+                        inference_service = get_configured_marine_inference_service(
+                            profile_id=profile.profile_id
                         )
-        elif backend == "modelarts":
-            configured = endpoint_configured
-            readiness = "configured" if configured else "unconfigured"
-            configured_version = settings.MARINE_AI_MODELARTS_VERSION
-        else:
-            configured = False
-            readiness = "unsupported_backend"
-            configured_version = ""
+                    except Exception as exc:  # noqa: BLE001
+                        logger.warning(
+                            "Local marine AI checkpoint could not be loaded: %s",
+                            exc,
+                        )
+                        configured = False
+                        readiness = "invalid_checkpoint"
+                        configured_version = ""
+                    else:
+                        configured_version = inference_service.model_version
+                        configured = True
+                        readiness = "ready"
+
+            elif backend == "modelarts":
+                configured = endpoint_configured
+                readiness = "configured" if configured else "unconfigured"
+                configured_version = settings.MARINE_AI_MODELARTS_VERSION
+
+            else:
+                configured = False
+                readiness = "unsupported_backend"
+                configured_version = ""
 
         latest_prediction = MarinePrediction.objects.order_by("-created_at").first()
 
@@ -823,6 +826,8 @@ class DataStatusAPIView(APIView):
                 "latest_prediction_at": (
                     latest_prediction.created_at if latest_prediction else None
                 ),
+                "selected_profile": selected_profile,
+                "profile_supported": profile_supported,
             },
             "ais": {
                 "source": settings.AIS_SOURCE,
@@ -866,6 +871,12 @@ class MarinePredictionCreateAPIView(APIView):
         domain = validated_data["domain"]
 
         try:
+            profile = get_serving_profile(settings.MARINE_AI_MODEL_PROFILE)
+        except ValueError as exc:
+            logger.error("Configured marine AI profile is unavailable: %s", exc)
+            raise MarinePredictionServiceUnavailable() from exc
+
+        try:
             prepared_inputs = prepare_marine_prediction_inputs(
                 start_time=start_time.isoformat(),
                 domain=domain,
@@ -882,6 +893,12 @@ class MarinePredictionCreateAPIView(APIView):
 
         prediction_request = prepared_inputs.prediction_request
 
+        forecast_horizon_hours = (
+            prepared_inputs.forecast_data["steps"]
+            * prepared_inputs.forecast_data["step_seconds"]
+            / 3600
+        )
+
         prediction = MarinePrediction.objects.create(
             grid=prepared_inputs.grid_data,
             forecast=prepared_inputs.forecast_data,
@@ -889,17 +906,18 @@ class MarinePredictionCreateAPIView(APIView):
                 "domain": domain,
                 "validated_inputs": {
                     "bathymetry_m": prediction_request.bathymetry_m,
-                    "initial_water_level_m": (prediction_request.initial_water_level_m),
-                    "initial_current_u_ms": (prediction_request.initial_current_u_ms),
-                    "initial_current_v_ms": (prediction_request.initial_current_v_ms),
+                    "initial_water_level_m": prediction_request.initial_water_level_m,
+                    "initial_current_u_ms": prediction_request.initial_current_u_ms,
+                    "initial_current_v_ms": prediction_request.initial_current_v_ms,
                 },
+                "model_profile": profile_metadata(profile),
             },
             provenance=prepared_inputs.input_data.get("source_data", {}),
-            model_version=RESIDUAL_MODEL_VERSION,
-            contract_version=CONTRACT_VERSION,
-            prediction_mode=PREDICTION_MODE_RESIDUAL,
+            model_version=profile.model_version,
+            contract_version=profile.contract_version,
+            prediction_mode=profile.prediction_mode,
             model_status="experimental",
-            forecast_horizon_hours=6,
+            forecast_horizon_hours=forecast_horizon_hours,
             status=MarinePrediction.Status.PENDING,
         )
 
