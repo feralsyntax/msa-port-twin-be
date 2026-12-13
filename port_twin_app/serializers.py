@@ -818,6 +818,8 @@ class MarinePredictionSerializer(serializers.ModelSerializer):
             "model_version",
             "contract_version",
             "prediction_mode",
+            "inference_seconds",
+            "inference_backend",
             "model_status",
             "forecast_horizon_hours",
             "status",
@@ -970,6 +972,7 @@ class AIModelStatusSerializer(serializers.Serializer):
     latest_prediction_model_version = serializers.CharField(allow_null=True)
     latest_prediction_contract_version = serializers.CharField(allow_null=True)
     latest_prediction_at = serializers.DateTimeField(allow_null=True)
+    latest_prediction_inference_seconds = serializers.FloatField(allow_null=True)
 
 
 class DataStatusSerializer(serializers.Serializer):
