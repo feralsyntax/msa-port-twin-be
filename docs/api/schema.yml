@@ -710,6 +710,10 @@ components:
       properties:
         backend:
           type: string
+        selected_profile:
+          type: string
+        profile_supported:
+          type: boolean
         configured:
           type: boolean
         readiness:
@@ -729,15 +733,22 @@ components:
           type: string
           format: date-time
           nullable: true
+        latest_prediction_inference_seconds:
+          type: number
+          format: double
+          nullable: true
       required:
       - backend
       - configured
       - configured_model_version
       - latest_prediction_at
       - latest_prediction_contract_version
+      - latest_prediction_inference_seconds
       - latest_prediction_model_version
       - latest_prediction_status
+      - profile_supported
       - readiness
+      - selected_profile
     AISDataStatus:
       type: object
       properties:
@@ -974,6 +985,14 @@ components:
       description: |-
         * `approaches` - Approaches
         * `port_operations` - Port Operations
+    InferenceBackendEnum:
+      enum:
+      - local
+      - modelarts
+      type: string
+      description: |-
+        * `local` - Local
+        * `modelarts` - ModelArts
     MarineCondition:
       type: object
       properties:
@@ -1115,6 +1134,23 @@ components:
         prediction_mode:
           type: string
           readOnly: true
+        inference_seconds:
+          type: number
+          format: double
+          readOnly: true
+          nullable: true
+          description: Elapsed inference time in seconds.
+        inference_backend:
+          readOnly: true
+          nullable: true
+          description: |-
+            Inference backend used for the completed prediction.
+
+            * `local` - Local
+            * `modelarts` - ModelArts
+          oneOf:
+          - $ref: '#/components/schemas/InferenceBackendEnum'
+          - $ref: '#/components/schemas/NullEnum'
         model_status:
           type: string
           readOnly: true
@@ -1140,6 +1176,8 @@ components:
       - forecast_horizon_hours
       - grid
       - id
+      - inference_backend
+      - inference_seconds
       - input_data
       - model_status
       - model_version
@@ -1215,6 +1253,9 @@ components:
       - end_hour
       - speed_knots
       - start_hour
+    NullEnum:
+      enum:
+      - null
     OperationsBerthOverview:
       type: object
       properties:
