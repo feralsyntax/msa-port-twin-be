@@ -44,70 +44,6 @@ def _quantize(value, places):
     return Decimal(str(float(value))).quantize(Decimal(places))
 
 
-def extract_nearest_cell_records(
-    dataset,
-    *,
-    longitude,
-    latitude,
-    start_date=None,
-    end_date=None,
-):
-    """Normalize a Copernicus dataset and extract valid nearest-cell records."""
-
-    normalized = normalize_copernicus_dataset(dataset)
-
-    nearest_longitude_index = int(
-        np.abs(normalized.longitude.values - longitude).argmin()
-    )
-    nearest_latitude_index = int(np.abs(normalized.latitude.values - latitude).argmin())
-
-    selected = normalized.isel(
-        longitude=nearest_longitude_index,
-        latitude=nearest_latitude_index,
-    )
-
-    records = []
-
-    for index, raw_time in enumerate(selected.time.values):
-        recorded_at = _as_aware_datetime(raw_time)
-        recorded_date = recorded_at.date()
-
-        if start_date and recorded_date < start_date:
-            continue
-
-        if end_date and recorded_date > end_date:
-            continue
-
-        water_level = float(selected["sea_surface_height_m"].values[index])
-        current_u = float(selected["current_u_ms"].values[index])
-        current_v = float(selected["current_v_ms"].values[index])
-
-        if not all(np.isfinite(value) for value in (water_level, current_u, current_v)):
-            continue
-
-        current_speed = float(np.hypot(current_u, current_v))
-        current_direction = float(np.degrees(np.arctan2(current_u, current_v)) % 360)
-
-        records.append(
-            {
-                "recorded_at": recorded_at,
-                "water_level": _quantize(water_level, "0.001"),
-                "current_speed": _quantize(current_speed, "0.001"),
-                "current_direction": _quantize(
-                    current_direction,
-                    "0.01",
-                ),
-            }
-        )
-
-    return records, {
-        "nearest_longitude": float(
-            normalized.longitude.values[nearest_longitude_index]
-        ),
-        "nearest_latitude": float(normalized.latitude.values[nearest_latitude_index]),
-    }
-
-
 class Command(BaseCommand):
     help = "Import Copernicus GLORYS conditions at a port reference point."
 
@@ -140,7 +76,7 @@ class Command(BaseCommand):
         parser.add_argument(
             "--limit",
             type=int,
-            help="Maximum number of valid time records to import.",
+            help="Maximum number of time records to examine.",
         )
 
     def handle(self, *args, **options):
