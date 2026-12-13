@@ -1,4 +1,5 @@
 from datetime import UTC, datetime
+from decimal import Decimal
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -93,7 +94,7 @@ class CopernicusReanalysisImportTests(TestCase):
         self.assertEqual(records.count(), 2)
 
         first = records.first()
-        self.assertEqual(first.water_level, 0.600)
+        self.assertEqual(first.water_level, Decimal("0.600"))
         self.assertAlmostEqual(float(first.current_speed), 0.358, places=3)
         self.assertAlmostEqual(
             float(first.current_direction),
