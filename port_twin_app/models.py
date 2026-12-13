@@ -384,6 +384,21 @@ class MarinePrediction(models.Model):
     model_version = models.CharField(max_length=100)
     contract_version = models.CharField(max_length=20)
     prediction_mode = models.CharField(max_length=30, default="residual")
+    inference_seconds = models.FloatField(
+        null=True,
+        blank=True,
+        help_text="Elapsed inference time in seconds.",
+    )
+    inference_backend = models.CharField(
+        max_length=20,
+        choices=[
+            ("local", "Local"),
+            ("modelarts", "ModelArts"),
+        ],
+        null=True,
+        blank=True,
+        help_text="Inference backend used for the completed prediction.",
+    )
     model_status = models.CharField(max_length=30, default="experimental")
     forecast_horizon_hours = models.PositiveIntegerField(default=6)
     status = models.CharField(

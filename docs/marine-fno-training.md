@@ -303,3 +303,55 @@ Any application or demonstration presenting FNO v2 predictions should disclose:
 FNO v2 is promotion-eligible based on its synthetic benchmark evaluation. This is a model-development milestone, not evidence of operational readiness.
 
 The checkpoint and evaluation report are retained as reproducible research artifacts. Integration into the application must preserve the distinction between experimental model predictions and verified marine observations.
+
+## 10. Inference performance benchmark
+
+### Benchmark configuration
+
+Inference latency was measured using the local inference backend and the frozen serving profile `fno-0.4.0`.
+
+| Setting          | Value          |
+| ---------------- | -------------- |
+| Backend          | Local          |
+| Model version    | `fno-0.4.0`    |
+| Contract version | `2.0`          |
+| Inference mode   | Residual       |
+| Input grid       | 8 × 8          |
+| Forecast horizon | 6 hourly steps |
+| Warm-up runs     | 3              |
+| Timed runs       | 30             |
+| PyTorch version  | `2.14.1+cu130` |
+| PyTorch threads  | 4              |
+
+The benchmark uses the same prepared synthetic fixture as the marine inference tests. Model/service initialization and checkpoint loading are excluded from the timed inference calls.
+
+### Measured latency
+
+| Metric          |  Result |
+| --------------- | ------: |
+| Median          | 4.90 ms |
+| 95th percentile | 5.38 ms |
+| Minimum         | 4.82 ms |
+| Maximum         | 5.58 ms |
+
+These measurements describe model-call latency for this specific local test fixture. They do not represent full API request latency, production throughput, or performance on larger grids.
+
+### Accuracy reference
+
+The benchmark report also includes existing accuracy results from the offshore evaluation candidate. Those results are kept separate from the latency measurement because the accuracy candidate checkpoint is not the serving checkpoint used for the latency benchmark.
+
+| Variable        | Metric | FNO candidate | Persistence |
+| --------------- | ------ | ------------: | ----------: |
+| Water level (m) | MAE    |      0.003617 |    0.003426 |
+| Water level (m) | RMSE   |      0.004914 |    0.004707 |
+| Current U (m/s) | MAE    |      0.026839 |    0.026901 |
+| Current U (m/s) | RMSE   |      0.036363 |    0.036164 |
+| Current V (m/s) | MAE    |      0.033083 |    0.029533 |
+| Current V (m/s) | RMSE   |      0.044988 |    0.041556 |
+
+The candidate does not consistently outperform persistence. It has a marginally lower MAE for current U, but persistence performs better on both water-level metrics, current U RMSE, and both current V metrics.
+
+### Interpretation and limitations
+
+- Latency was measured on a small synthetic 8 × 8 test fixture, not a representative production grid.
+- The accuracy figures come from a separate offshore evaluation candidate checkpoint and must not be attributed to

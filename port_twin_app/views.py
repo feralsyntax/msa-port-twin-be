@@ -826,6 +826,9 @@ class DataStatusAPIView(APIView):
                 "latest_prediction_at": (
                     latest_prediction.created_at if latest_prediction else None
                 ),
+                "latest_prediction_inference_seconds": (
+                    latest_prediction.inference_seconds if latest_prediction else None
+                ),
                 "selected_profile": selected_profile,
                 "profile_supported": profile_supported,
             },
