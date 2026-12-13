@@ -255,6 +255,7 @@ data/raw/era5_daily_wind/*.part
 # Generated marine training datasets and scenarios
 data/processed/marine/*.npz
 data/processed/marine/shallow_water/*.nc
+data/processed/marine/*.nc
 
 # Experiment B preparation
 kaggle_experiment_b.zip

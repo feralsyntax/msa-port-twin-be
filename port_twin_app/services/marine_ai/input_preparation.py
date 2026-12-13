@@ -85,10 +85,17 @@ def _read_provenance(dataset_path):
         "provider",
         "dataset_id",
         "dataset_version",
-        "retrieved_at",
     )
 
     if any(not provenance.get(field) for field in required_fields):
+        raise MarineInputUnavailable(f"Incomplete provenance for {dataset_path.name}.")
+
+    if provenance.get("data_mode") == "historical_reanalysis":
+        if not provenance.get("assembled_at"):
+            raise MarineInputUnavailable(
+                f"Incomplete historical provenance for {dataset_path.name}."
+            )
+    elif not provenance.get("retrieved_at"):
         raise MarineInputUnavailable(f"Incomplete provenance for {dataset_path.name}.")
 
     return provenance
@@ -109,6 +116,21 @@ def _parse_datetime(value, description):
 
 
 def _check_freshness(provenance, dataset_name):
+    # Historical reanalysis is intentionally not subject to the live-feed
+    # retrieval-age limit. Its observation time is checked separately.
+    if provenance.get("data_mode") == "historical_reanalysis":
+        assembled_at = _parse_datetime(
+            provenance["assembled_at"],
+            f"{dataset_name} assembly",
+        )
+
+        if assembled_at > timezone.now():
+            raise MarineInputUnavailable(
+                f"{dataset_name} assembly timestamp is in the future."
+            )
+
+        return
+
     retrieved_at = _parse_datetime(
         provenance["retrieved_at"],
         f"{dataset_name} retrieval",
@@ -156,16 +178,28 @@ def _grid_coordinates(dataset):
     latitude = dataset.latitude.values
     longitude = dataset.longitude.values
 
+    # Allow small float32 representation differences at grid boundaries.
+    tolerance = 1e-5
+
     latitude = latitude[
-        (latitude >= GRID_BOUNDS["south"]) & (latitude <= GRID_BOUNDS["north"])
+        (latitude >= GRID_BOUNDS["south"] - tolerance)
+        & (latitude <= GRID_BOUNDS["north"] + tolerance)
     ]
     longitude = longitude[
-        (longitude >= GRID_BOUNDS["west"]) & (longitude <= GRID_BOUNDS["east"])
+        (longitude >= GRID_BOUNDS["west"] - tolerance)
+        & (longitude <= GRID_BOUNDS["east"] + tolerance)
     ]
 
     if len(latitude) == 0 or len(longitude) == 0:
         raise MarineInputUnavailable(
             "The Copernicus dataset contains no coordinates in the configured grid."
+        )
+
+    if len(longitude) != GRID_NX or len(latitude) != GRID_NY:
+        raise MarineInputUnavailable(
+            f"Copernicus grid dimensions do not match the model contract: "
+            f"expected {GRID_NX}x{GRID_NY}, "
+            f"received {len(longitude)}x{len(latitude)}."
         )
 
     return latitude, longitude
