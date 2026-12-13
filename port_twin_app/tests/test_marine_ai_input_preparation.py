@@ -16,8 +16,8 @@ from port_twin_app.services.marine_ai.input_preparation import (
     prepare_marine_prediction_inputs,
 )
 
-TEST_GRID_NX = 5
-TEST_GRID_NY = 5
+TEST_GRID_NX = 10
+TEST_GRID_NY = 23
 
 
 class MarineInputPreparationTests(SimpleTestCase):
@@ -84,12 +84,12 @@ class MarineInputPreparationTests(SimpleTestCase):
             latitude = np.linspace(
                 GRID_BOUNDS["south"],
                 GRID_BOUNDS["north"],
-                5,
+                TEST_GRID_NY,
             )
             longitude = np.linspace(
                 GRID_BOUNDS["west"],
                 GRID_BOUNDS["east"],
-                5,
+                TEST_GRID_NX,
             )
         else:
             latitude, longitude = coverage
@@ -149,12 +149,12 @@ class MarineInputPreparationTests(SimpleTestCase):
             latitude = np.linspace(
                 GRID_BOUNDS["south"],
                 GRID_BOUNDS["north"],
-                5,
+                TEST_GRID_NY,
             )
             longitude = np.linspace(
                 GRID_BOUNDS["west"],
                 GRID_BOUNDS["east"],
-                5,
+                TEST_GRID_NX,
             )
         else:
             latitude, longitude = coverage
