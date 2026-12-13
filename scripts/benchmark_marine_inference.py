@@ -141,6 +141,21 @@ def parse_args():
     return args
 
 
+def get_cpu_name():
+    """Return the CPU model name when available."""
+    processor = platform.processor() or platform.uname().processor
+    if processor:
+        return processor
+
+    cpuinfo_path = Path("/proc/cpuinfo")
+    if cpuinfo_path.is_file():
+        for line in cpuinfo_path.read_text().splitlines():
+            if line.lower().startswith(("model name", "hardware")):
+                return line.split(":", 1)[-1].strip()
+
+    return "Unknown"
+
+
 def main():
     args = parse_args()
 
@@ -212,7 +227,7 @@ def main():
                 "max": max(durations),
             },
             "hardware": {
-                "cpu": platform.processor() or platform.uname().processor,
+                "cpu": get_cpu_name(),
                 "platform": platform.platform(),
                 "torch_version": torch.__version__,
                 "torch_threads": torch.get_num_threads(),
