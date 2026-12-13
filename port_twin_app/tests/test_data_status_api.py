@@ -24,6 +24,7 @@ class DataStatusAPITests(TestCase):
         self.assertEqual(response.data["vessel_positions"]["total_records"], 0)
         self.assertIsNone(response.data["vessel_positions"]["latest_recorded_at"])
         self.assertIsNone(response.data["ai"]["latest_prediction_at"])
+        self.assertIsNone(response.data["ai"]["latest_prediction_inference_seconds"])
 
     def test_marine_condition_provenance_is_reported(self):
         MarineCondition.objects.create(
@@ -86,6 +87,8 @@ class DataStatusAPITests(TestCase):
             result_data={"status": "completed"},
             model_version="fno-test-1",
             contract_version="1.0.0",
+            inference_seconds=0.125,
+            inference_backend="local",
             status=MarinePrediction.Status.COMPLETED,
         )
 
@@ -105,6 +108,10 @@ class DataStatusAPITests(TestCase):
             prediction.contract_version,
         )
         self.assertIsNotNone(response.data["ai"]["latest_prediction_at"])
+        self.assertEqual(
+            response.data["ai"]["latest_prediction_inference_seconds"],
+            0.125,
+        )
 
     @override_settings(
         MARINE_AI_BACKEND="local",
