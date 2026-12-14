@@ -76,6 +76,7 @@ class VesselPosition(models.Model):
     class Source(models.TextChoices):
         MANUAL = "manual", "Manual"
         AIS = "ais", "AIS"
+        DEMO = "demo", "Demo"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     vessel = models.ForeignKey(
