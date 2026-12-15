@@ -1,9 +1,15 @@
 from pathlib import Path
 
+from django.contrib.gis.geos import Point
 from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
-from port_twin_app.models import MarineCondition, MarinePrediction
+from port_twin_app.models import (
+    MarineCondition,
+    MarinePrediction,
+    Vessel,
+    VesselPosition,
+)
 from port_twin_app.services.marine_ai.model import (
     RESIDUAL_MODEL_VERSION,
 )
@@ -22,6 +28,7 @@ class DataStatusAPITests(TestCase):
         self.assertEqual(response.data["marine_conditions"]["source_counts"], [])
         self.assertIsNone(response.data["marine_conditions"]["latest_recorded_at"])
         self.assertEqual(response.data["vessel_positions"]["total_records"], 0)
+        self.assertEqual(response.data["vessel_positions"]["source_counts"], [])
         self.assertIsNone(response.data["vessel_positions"]["latest_recorded_at"])
         self.assertIsNone(response.data["ai"]["latest_prediction_at"])
         self.assertIsNone(response.data["ai"]["latest_prediction_inference_seconds"])
@@ -50,6 +57,42 @@ class DataStatusAPITests(TestCase):
         )
         self.assertIsNotNone(response.data["marine_conditions"]["latest_recorded_at"])
         self.assertIsNotNone(response.data["marine_conditions"]["latest_ingested_at"])
+
+    def test_vessel_position_source_counts_are_reported(self):
+        vessel = Vessel.objects.create(
+            name="Provenance Test Vessel",
+            imo_number="5678901",
+        )
+
+        sources = [
+            VesselPosition.Source.MANUAL,
+            VesselPosition.Source.AIS,
+            VesselPosition.Source.DEMO,
+        ]
+
+        for index, source in enumerate(sources):
+            VesselPosition.objects.create(
+                vessel=vessel,
+                position=Point(39.66 + index * 0.01, -4.08, srid=4326),
+                recorded_at=f"2026-10-{17 + index}T08:00:00Z",
+                source=source,
+            )
+
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.data["vessel_positions"]["total_records"],
+            3,
+        )
+        self.assertEqual(
+            response.data["vessel_positions"]["source_counts"],
+            [
+                {"source": "ais", "count": 1},
+                {"source": "demo", "count": 1},
+                {"source": "manual", "count": 1},
+            ],
+        )
 
     @override_settings(
         MARINE_AI_BACKEND="local",
