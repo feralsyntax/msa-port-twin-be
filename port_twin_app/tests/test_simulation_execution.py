@@ -243,9 +243,7 @@ class SimulationExecutionTests(TestCase):
             ],
             -6,
         )
-        
-    
-    
+
     def test_channel_run_persists_optimised_and_baseline_channel_results(self):
         from port_twin_app.services.simulation import (
             SimulationOutput,
@@ -291,18 +289,18 @@ class SimulationExecutionTests(TestCase):
             channel_exit_hour=3.0,
         )
 
-        occupancy = (
+        occupancy = [
             {"hour": 0.0, "vessels_in_channel": 0},
             {"hour": 1.0, "vessels_in_channel": 1},
             {"hour": 2.0, "vessels_in_channel": 0},
-        )
+        ]
 
-        baseline_occupancy = (
+        baseline_occupancy = [
             {"hour": 0.0, "vessels_in_channel": 0},
             {"hour": 1.0, "vessels_in_channel": 0},
             {"hour": 2.0, "vessels_in_channel": 1},
             {"hour": 3.0, "vessels_in_channel": 0},
-        )
+        ]
 
         baseline_output = SimulationOutput(
             vessel_results=(baseline_vessel,),
@@ -365,7 +363,6 @@ class SimulationExecutionTests(TestCase):
         self.assertEqual(baseline_vessels["channel_wait_hours"], 2.0)
         self.assertEqual(baseline_vessels["channel_entry_hour"], 2.0)
         self.assertEqual(baseline_vessels["channel_exit_hour"], 3.0)
-
 
     def test_successful_run_persists_marine_conditions(self):
         from port_twin_app.services.simulation import (
