@@ -1,3 +1,4 @@
+import heapq
 import math
 from dataclasses import dataclass
 from decimal import Decimal
@@ -155,7 +156,6 @@ def _validate_simulation_inputs(
             "The number of expected arrivals cannot exceed the supplied vessels."
         )
 
-    # Validate vessel dimensions, identifiers, types, and service times.
     vessel_ids = [vessel.vessel_id for vessel in vessels]
 
     for vessel_id in vessel_ids:
@@ -205,7 +205,6 @@ def _validate_simulation_inputs(
                     "Vessel type priorities must be non-negative integers."
                 )
 
-    # Validate berth capacity limits and identifiers.
     berth_ids = [berth.berth_id for berth in berths]
 
     for berth_id in berth_ids:
@@ -224,6 +223,569 @@ def _validate_simulation_inputs(
             raise ValueError(
                 "Berth capacity limits must be finite numbers greater than zero."
             )
+
+
+_CHANNEL_FALLBACK_SPEED_KNOTS = 6.0
+
+
+def _channel_enabled(config: SimulationConfig) -> bool:
+    return config.channel_capacity is not None or config.channel_length_nm is not None
+
+
+def _validate_channel_config(config: SimulationConfig) -> None:
+    """Validate channel settings and the optional piloting speed schedule."""
+
+    if config.channel_capacity is None and config.channel_length_nm is None:
+        return
+
+    if config.channel_capacity is None or config.channel_length_nm is None:
+        raise ValueError(
+            "Channel capacity and channel length must be configured together."
+        )
+
+    if (
+        isinstance(config.channel_capacity, bool)
+        or not isinstance(config.channel_capacity, int)
+        or config.channel_capacity < 1
+    ):
+        raise ValueError("Channel capacity must be a positive integer.")
+
+    if not _is_finite_number(config.channel_length_nm) or config.channel_length_nm <= 0:
+        raise ValueError("Channel length must be a finite number greater than zero.")
+
+    for period in config.nominal_piloting_speed_schedule or ():
+        if isinstance(period, dict):
+            start = period.get("start_hour")
+            end = period.get("end_hour")
+            speed = period.get("speed_knots")
+        else:
+            start = getattr(period, "start_hour", None)
+            end = getattr(period, "end_hour", None)
+            speed = getattr(period, "speed_knots", None)
+
+        if (
+            not _is_finite_number(start)
+            or not _is_finite_number(end)
+            or start < 0
+            or end <= start
+        ):
+            raise ValueError(
+                "Piloting speed schedule periods must have valid start and end hours."
+            )
+
+        if not _is_finite_number(speed) or speed <= 0:
+            raise ValueError(
+                "Piloting speed schedule speeds must be finite numbers greater than zero."
+            )
+
+
+def _channel_speed_at(hour: float, config: SimulationConfig) -> float:
+    """Return the scheduled speed at entry time, or the fallback speed."""
+
+    for period in config.nominal_piloting_speed_schedule or ():
+        if isinstance(period, dict):
+            start = period["start_hour"]
+            end = period["end_hour"]
+            speed = period["speed_knots"]
+        else:
+            start = period.start_hour
+            end = period.end_hour
+            speed = period.speed_knots
+
+        if start <= hour < end:
+            return float(speed)
+
+    return _CHANNEL_FALLBACK_SPEED_KNOTS
+
+
+def _channel_transit_duration(
+    entry_hour: float,
+    config: SimulationConfig,
+) -> float:
+    """Calculate transit duration in hours from nautical miles and knots."""
+
+    return float(config.channel_length_nm) / _channel_speed_at(
+        entry_hour,
+        config,
+    )
+
+
+def _channel_occupancy_timeline(
+    reservations: list[tuple[float, float]],
+    duration_hours: float,
+) -> tuple[dict[str, float | int], ...]:
+    """Return channel occupancy at each whole simulation hour."""
+
+    return tuple(
+        {
+            "hour": float(hour),
+            "vessels_in_channel": sum(
+                start <= hour < end for start, end in reservations
+            ),
+        }
+        for hour in range(math.ceil(duration_hours))
+    )
+
+
+def _incompatibility_reason(
+    vessel: SimulationVessel,
+    berths: list[SimulationBerth],
+) -> str:
+    if not berths:
+        return "No berths are configured."
+
+    length_fits = any(vessel.length <= berth.max_vessel_length for berth in berths)
+    draft_fits = any(vessel.draft <= berth.max_vessel_draft for berth in berths)
+
+    if not length_fits:
+        return "Vessel length exceeds all berth limits."
+
+    if not draft_fits:
+        return "Vessel draft exceeds all berth limits."
+
+    return "No single berth can accommodate both the vessel's length and draft."
+
+
+def _run_channel_simulation(
+    vessels: list[SimulationVessel],
+    berths: list[SimulationBerth],
+    config: SimulationConfig,
+    policy: str,
+) -> SimulationOutput:
+    """
+    Run a chronological simulation with shared inbound/outbound channel capacity.
+
+    The event queue ensures that outbound channel requests are not reserved
+    before their service-completion events actually occur.
+    """
+
+    _validate_channel_config(config)
+
+    priorities = config.vessel_type_priorities or {}
+    horizon = float(config.duration_hours)
+    capacity = int(config.channel_capacity)
+
+    arrivals = []
+
+    for index, vessel in enumerate(vessels[: config.expected_arrivals]):
+        arrival = (
+            float(vessel.arrival_hour)
+            if vessel.arrival_hour is not None
+            else index * float(config.arrival_interval_hours)
+        )
+
+        if arrival < horizon:
+            arrivals.append((arrival, index, vessel))
+
+    arrivals.sort(key=lambda item: (item[0], item[1]))
+
+    # Events: (time, sequence, event_type, payload).
+    events = []
+    event_sequence = 0
+
+    def schedule(time: float, event_type: str, payload: dict) -> None:
+        nonlocal event_sequence
+        event_sequence += 1
+        heapq.heappush(
+            events,
+            (time, event_sequence, event_type, payload),
+        )
+
+    for arrival, index, vessel in arrivals:
+        schedule(
+            arrival,
+            "arrival",
+            {"index": index, "vessel": vessel, "arrival": arrival},
+        )
+
+    berth_by_id = {berth.berth_id: berth for berth in berths}
+    berth_available_at = {berth.berth_id: 0.0 for berth in berths}
+    crane_available_at = {crane_id: 0.0 for crane_id in range(config.available_cranes)}
+
+    # Channel requests are FIFO by request time, then insertion sequence.
+    channel_queue = []
+    channel_active = 0
+    channel_reservations: list[tuple[float, float]] = []
+    channel_waits = []
+
+    # Vessels that have exited the inbound channel and await berth allocation.
+    berth_queue = []
+
+    results: dict[int, dict] = {}
+    service_order = 0
+
+    total_waiting = 0.0
+    waiting_count = 0
+    total_turnaround = 0.0
+    completed_count = 0
+    occupied_hours = 0.0
+
+    def request_channel(
+        index: int,
+        vessel: SimulationVessel,
+        requested_hour: float,
+        direction: str,
+    ) -> None:
+        channel_queue.append(
+            {
+                "index": index,
+                "vessel": vessel,
+                "requested": requested_hour,
+                "direction": direction,
+                "sequence": len(channel_queue),
+            }
+        )
+        channel_queue.sort(key=lambda item: (item["requested"], item["sequence"]))
+
+    def dispatch_channel(now: float) -> None:
+        """Start queued transits while capacity is available."""
+
+        nonlocal channel_active
+
+        while channel_queue and channel_active < capacity:
+            request = channel_queue.pop(0)
+            entry = max(now, request["requested"])
+            duration = _channel_transit_duration(entry, config)
+            exit_hour = entry + duration
+
+            channel_active += 1
+            channel_reservations.append((entry, exit_hour))
+
+            wait = entry - request["requested"]
+            channel_waits.append(wait)
+
+            schedule(
+                exit_hour,
+                "channel_exit",
+                {
+                    **request,
+                    "entry": entry,
+                    "exit": exit_hour,
+                    "wait": wait,
+                },
+            )
+
+    def queue_berth_candidate(
+        index: int,
+        vessel: SimulationVessel,
+        arrival: float,
+        inbound_entry: float,
+        inbound_exit: float,
+        inbound_wait: float,
+    ) -> None:
+        berth_queue.append(
+            {
+                "index": index,
+                "vessel": vessel,
+                "arrival": arrival,
+                "inbound_entry": inbound_entry,
+                "inbound_exit": inbound_exit,
+                "inbound_wait": inbound_wait,
+            }
+        )
+        berth_queue.sort(
+            key=lambda item: (
+                priorities.get(item["vessel"].vessel_type, 0),
+                item["arrival"],
+                item["index"],
+            )
+        )
+
+    def dispatch_berths(now: float) -> None:
+        """Allocate free berths to eligible vessels in the waiting queue."""
+
+        nonlocal service_order
+        nonlocal total_waiting
+        nonlocal waiting_count
+        nonlocal occupied_hours
+
+        for berth in sorted(berths, key=lambda item: item.berth_id):
+            if berth_available_at[berth.berth_id] > now:
+                continue
+
+            candidates = [
+                item
+                for item in berth_queue
+                if (
+                    item["vessel"].length <= berth.max_vessel_length
+                    and item["vessel"].draft <= berth.max_vessel_draft
+                )
+            ]
+
+            if not candidates:
+                continue
+
+            candidate = min(
+                candidates,
+                key=lambda item: (
+                    priorities.get(item["vessel"].vessel_type, 0),
+                    item["arrival"],
+                    item["index"],
+                ),
+            )
+
+            vessel = candidate["vessel"]
+            index = candidate["index"]
+            arrival = candidate["arrival"]
+
+            one_crane_service_time = (
+                vessel.service_time_hours
+                if vessel.service_time_hours is not None
+                else config.service_time_hours
+            )
+
+            if policy == "optimised":
+                allocation_candidates = []
+
+                for crane_count in range(
+                    1,
+                    config.max_cranes_per_vessel + 1,
+                ):
+                    available = sorted(
+                        crane_available_at.items(),
+                        key=lambda item: (item[1], item[0]),
+                    )[:crane_count]
+
+                    crane_start = max(
+                        available[-1][1],
+                        now,
+                    )
+                    service_time = one_crane_service_time / crane_count
+                    service_start = crane_start
+                    completion = service_start + service_time
+
+                    allocation_candidates.append(
+                        (
+                            completion,
+                            service_start,
+                            crane_count,
+                            available,
+                            service_time,
+                        )
+                    )
+
+                (
+                    completion,
+                    service_start,
+                    crane_count,
+                    allocated_cranes,
+                    service_time,
+                ) = min(
+                    allocation_candidates,
+                    key=lambda item: item[:3],
+                )
+
+                crane_ids = tuple(crane_id for crane_id, _ in allocated_cranes)
+
+                for crane_id in crane_ids:
+                    crane_available_at[crane_id] = completion
+            else:
+                service_time = one_crane_service_time
+                service_start = now
+                completion = service_start + service_time
+                crane_count = 0
+                crane_ids = ()
+
+            berth_queue.remove(candidate)
+
+            # The berth remains occupied until the outbound transit exits.
+            berth_available_at[berth.berth_id] = math.inf
+
+            vessel_waiting = service_start - arrival
+            if service_start < horizon:
+                total_waiting += vessel_waiting
+                waiting_count += 1
+
+            occupied_hours += max(
+                0.0,
+                min(completion, horizon) - max(service_start, 0.0),
+            )
+
+            service_order += 1
+
+            results[index] = {
+                "vessel_id": vessel.vessel_id,
+                "arrival_hour": arrival,
+                "berth_id": berth.berth_id,
+                "service_start_hour": service_start,
+                "departure_hour": completion,
+                "waiting_hours": vessel_waiting,
+                "status": ("completed" if completion <= horizon else "in_service"),
+                "reason": None,
+                "service_time_hours": service_time,
+                "service_order": service_order,
+                "allocated_cranes": crane_count,
+                "allocated_crane_ids": crane_ids,
+                "channel_wait_hours": candidate["inbound_wait"],
+                "channel_entry_hour": candidate["inbound_entry"],
+                "channel_exit_hour": candidate["inbound_exit"],
+            }
+
+            schedule(
+                completion,
+                "service_complete",
+                {
+                    "index": index,
+                    "vessel": vessel,
+                    "berth_id": berth.berth_id,
+                    "completion": completion,
+                },
+            )
+
+    # Process the event queue chronologically.
+    while events:
+        now = events[0][0]
+
+        # Process all events at this exact simulation time before dispatching.
+        current_events = []
+        while events and events[0][0] == now:
+            current_events.append(heapq.heappop(events))
+
+        for _, _, event_type, payload in current_events:
+            if event_type == "arrival":
+                index = payload["index"]
+                vessel = payload["vessel"]
+                arrival = payload["arrival"]
+
+                if not any(
+                    vessel.length <= berth.max_vessel_length
+                    and vessel.draft <= berth.max_vessel_draft
+                    for berth in berths
+                ):
+                    results[index] = {
+                        "vessel_id": vessel.vessel_id,
+                        "arrival_hour": arrival,
+                        "berth_id": None,
+                        "service_start_hour": None,
+                        "departure_hour": None,
+                        "waiting_hours": None,
+                        "status": "incompatible_berth",
+                        "reason": _incompatibility_reason(vessel, berths),
+                        "service_time_hours": None,
+                        "service_order": None,
+                        "allocated_cranes": 0,
+                        "allocated_crane_ids": (),
+                        "channel_wait_hours": None,
+                        "channel_entry_hour": None,
+                        "channel_exit_hour": None,
+                    }
+                else:
+                    request_channel(index, vessel, arrival, "inbound")
+
+            elif event_type == "channel_exit":
+                channel_active -= 1
+
+                if payload["direction"] == "inbound":
+                    queue_berth_candidate(
+                        payload["index"],
+                        payload["vessel"],
+                        payload["requested"],
+                        payload["entry"],
+                        payload["exit"],
+                        payload["wait"],
+                    )
+                else:
+                    berth_available_at[payload["berth_id"]] = payload["exit"]
+
+            elif event_type == "service_complete":
+                request_channel(
+                    payload["index"],
+                    payload["vessel"],
+                    payload["completion"],
+                    "outbound",
+                )
+
+        dispatch_channel(now)
+        dispatch_berths(now)
+
+    # Any vessels still waiting for channel entry or berth allocation at the
+    # end of the event queue are recorded as waiting at the horizon.
+    for request in channel_queue:
+        index = request["index"]
+        vessel = request["vessel"]
+        arrival = request["requested"]
+
+        results[index] = {
+            "vessel_id": vessel.vessel_id,
+            "arrival_hour": arrival,
+            "berth_id": None,
+            "service_start_hour": None,
+            "departure_hour": None,
+            "waiting_hours": max(0.0, horizon - arrival),
+            "status": "waiting",
+            "reason": None,
+            "service_time_hours": None,
+            "service_order": None,
+            "allocated_cranes": 0,
+            "allocated_crane_ids": (),
+            "channel_wait_hours": None,
+            "channel_entry_hour": None,
+            "channel_exit_hour": None,
+        }
+
+    for candidate in berth_queue:
+        index = candidate["index"]
+        vessel = candidate["vessel"]
+        arrival = candidate["arrival"]
+
+        results[index] = {
+            "vessel_id": vessel.vessel_id,
+            "arrival_hour": arrival,
+            "berth_id": None,
+            "service_start_hour": None,
+            "departure_hour": None,
+            "waiting_hours": max(0.0, horizon - arrival),
+            "status": "waiting",
+            "reason": None,
+            "service_time_hours": None,
+            "service_order": None,
+            "allocated_cranes": 0,
+            "allocated_crane_ids": (),
+            "channel_wait_hours": candidate["inbound_wait"],
+            "channel_entry_hour": candidate["inbound_entry"],
+            "channel_exit_hour": candidate["inbound_exit"],
+        }
+
+    # Complete service and turnaround metrics from the recorded results.
+    for result in results.values():
+        if result["status"] == "completed":
+            completed_count += 1
+            total_turnaround += result["departure_hour"] - result["arrival_hour"]
+
+    ordered_results = tuple(
+        VesselSimulationResult(**results[index]) for index in sorted(results)
+    )
+
+    total_berth_hours = horizon * len(berths)
+
+    summary = SimulationSummary(
+        total_arrivals=len(ordered_results),
+        vessels_served=completed_count,
+        vessels_waiting=sum(result.status == "waiting" for result in ordered_results),
+        vessels_in_service=sum(
+            result.status == "in_service" for result in ordered_results
+        ),
+        average_waiting_hours=(total_waiting / waiting_count if waiting_count else 0.0),
+        average_turnaround_hours=(
+            total_turnaround / completed_count if completed_count else 0.0
+        ),
+        berth_utilization_percent=(
+            occupied_hours / total_berth_hours * 100 if total_berth_hours else 0.0
+        ),
+    )
+
+    return SimulationOutput(
+        vessel_results=ordered_results,
+        summary=summary,
+        channel_occupancy=_channel_occupancy_timeline(
+            channel_reservations,
+            horizon,
+        ),
+        average_channel_wait_hours=(
+            sum(channel_waits) / len(channel_waits) if channel_waits else 0.0
+        ),
+        max_channel_wait_hours=max(channel_waits, default=0.0),
+    )
 
 
 def run_crane_aware_simulation(
@@ -249,7 +811,15 @@ def run_crane_aware_simulation(
     if config.max_cranes_per_vessel > config.available_cranes:
         raise ValueError("Maximum cranes per vessel cannot exceed available cranes.")
 
-    # The baseline must preserve the original berth-allocation policy.
+    if _channel_enabled(config):
+        return _run_channel_simulation(
+            vessels,
+            berths,
+            config,
+            policy,
+        )
+
+    # Preserve the original baseline policy when channel settings are absent.
     if policy == "baseline":
         return run_simulation(vessels, berths, config)
 
@@ -289,19 +859,7 @@ def run_crane_aware_simulation(
         )
 
     def incompatibility_reason(vessel):
-        if not berths:
-            return "No berths are configured."
-
-        length_fits = any(vessel.length <= berth.max_vessel_length for berth in berths)
-        draft_fits = any(vessel.draft <= berth.max_vessel_draft for berth in berths)
-
-        if not length_fits:
-            return "Vessel length exceeds all berth limits."
-
-        if not draft_fits:
-            return "Vessel draft exceeds all berth limits."
-
-        return "No single berth can accommodate both the vessel's length and draft."
+        return _incompatibility_reason(vessel, berths)
 
     priorities = config.vessel_type_priorities or {}
 
@@ -309,7 +867,6 @@ def run_crane_aware_simulation(
         if current_time >= config.duration_hours:
             break
 
-        # Add every vessel that has arrived by the current event time.
         while (
             arrival_position < len(arrivals)
             and arrivals[arrival_position][0] <= current_time
@@ -331,7 +888,6 @@ def run_crane_aware_simulation(
             else:
                 waiting.append((arrival_hour, index, vessel))
 
-        # Dispatch to berths that are free at the current event time.
         free_berths = sorted(
             (
                 berth
@@ -385,15 +941,9 @@ def run_crane_aware_simulation(
                 if service_start >= config.duration_hours:
                     continue
 
-                selection_key = (
-                    departure,
-                    service_start,
-                    crane_count,
-                )
-
                 allocation_candidates.append(
                     (
-                        selection_key,
+                        (departure, service_start, crane_count),
                         crane_count,
                         available_cranes,
                         service_start,
@@ -418,7 +968,6 @@ def run_crane_aware_simulation(
             )
 
             waiting.remove((arrival_hour, index, vessel))
-
             berth_available_at[berth.berth_id] = departure
 
             for crane_id, _ in allocated_cranes:
@@ -460,7 +1009,6 @@ def run_crane_aware_simulation(
                 allocated_crane_ids=tuple(crane_id for crane_id, _ in allocated_cranes),
             )
 
-        # Advance to the next arrival or resource completion.
         next_events = []
 
         if arrival_position < len(arrivals):
@@ -491,7 +1039,6 @@ def run_crane_aware_simulation(
         if current_time >= config.duration_hours:
             break
 
-    # Process arrivals that were not reached before the simulation horizon.
     for arrival_hour, index, vessel in arrivals[arrival_position:]:
         if not any(compatible(vessel, berth) for berth in berths):
             results[index] = VesselSimulationResult(
@@ -515,7 +1062,6 @@ def run_crane_aware_simulation(
                 status="waiting",
             )
 
-    # Record vessels that never started service before the horizon.
     for arrival_hour, index, vessel in waiting:
         results[index] = VesselSimulationResult(
             vessel_id=vessel.vessel_id,
@@ -589,19 +1135,7 @@ def _run_priority_simulation(
         )
 
     def incompatibility_reason(vessel: SimulationVessel) -> str:
-        if not berths:
-            return "No berths are configured."
-
-        length_fits = any(vessel.length <= berth.max_vessel_length for berth in berths)
-        draft_fits = any(vessel.draft <= berth.max_vessel_draft for berth in berths)
-
-        if not length_fits:
-            return "Vessel length exceeds all berth limits."
-
-        if not draft_fits:
-            return "Vessel draft exceeds all berth limits."
-
-        return "No single berth can accommodate both the vessel's length and draft."
+        return _incompatibility_reason(vessel, berths)
 
     total_waiting = 0.0
     waiting_count = 0
@@ -613,7 +1147,6 @@ def _run_priority_simulation(
     arrival_position = 0
 
     while arrival_position < len(arrivals) or waiting:
-        # Add all vessels that have arrived by the current event time.
         while (
             arrival_position < len(arrivals)
             and arrivals[arrival_position][0] <= current_time
@@ -635,7 +1168,6 @@ def _run_priority_simulation(
             else:
                 waiting.append((arrival_hour, index, vessel))
 
-        # Assign free berths to the highest-priority compatible vessels.
         free_berths = sorted(
             (
                 berth
@@ -706,7 +1238,6 @@ def _run_priority_simulation(
                 service_order=service_order,
             )
 
-        # Advance to the next arrival or relevant berth completion.
         next_events = []
 
         if arrival_position < len(arrivals):
@@ -724,7 +1255,6 @@ def _run_priority_simulation(
 
         current_time = min(next_events)
 
-    # Vessels still waiting when the horizon ends have not started service.
     for arrival_hour, index, vessel in waiting:
         results[index] = VesselSimulationResult(
             vessel_id=vessel.vessel_id,
@@ -770,10 +1300,17 @@ def run_simulation(
 
     _validate_simulation_inputs(vessels, berths, config)
 
+    if _channel_enabled(config):
+        return _run_channel_simulation(
+            vessels,
+            berths,
+            config,
+            "baseline",
+        )
+
     if config.vessel_type_priorities:
         return _run_priority_simulation(vessels, berths, config)
 
-    # Track the next available hour for each berth.
     berth_available_at = {berth.berth_id: 0.0 for berth in berths}
 
     results: list[VesselSimulationResult] = []
@@ -784,7 +1321,6 @@ def run_simulation(
     completed_count = 0
     occupied_hours = 0.0
 
-    # Each supplied simulation vessel represents one arrival event.
     for index, vessel in enumerate(vessels[: config.expected_arrivals]):
         arrival_hour = (
             vessel.arrival_hour
@@ -792,7 +1328,6 @@ def run_simulation(
             else index * config.arrival_interval_hours
         )
 
-        # Only arrivals within the simulation horizon are included.
         if arrival_hour >= config.duration_hours:
             break
 
@@ -803,7 +1338,6 @@ def run_simulation(
             and vessel.draft <= berth.max_vessel_draft
         ]
 
-        # No berth can accommodate this vessel.
         if not compatible_berths:
             if not berths:
                 reason = "No berths are configured."
@@ -845,8 +1379,6 @@ def run_simulation(
             )
             continue
 
-        # Choose the compatible berth available soonest.
-        # Use berth ID as a deterministic tie-breaker.
         berth = min(
             compatible_berths,
             key=lambda item: (
@@ -882,7 +1414,6 @@ def run_simulation(
 
         berth_available_at[berth.berth_id] = departure
 
-        # Count only service hours occurring within the simulation horizon.
         occupied_hours += max(
             0.0,
             min(departure, config.duration_hours) - max(service_start, 0.0),
