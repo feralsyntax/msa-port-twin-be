@@ -593,6 +593,18 @@ class VesselSimulationResultSerializer(serializers.Serializer):
     )
     departure_hour = serializers.FloatField(allow_null=True)
     waiting_hours = serializers.FloatField(allow_null=True)
+    channel_wait_hours = serializers.FloatField(
+        allow_null=True,
+        required=False,
+    )
+    channel_entry_hour = serializers.FloatField(
+        allow_null=True,
+        required=False,
+    )
+    channel_exit_hour = serializers.FloatField(
+        allow_null=True,
+        required=False,
+    )
     status = serializers.CharField()
     reason = serializers.CharField(
         allow_null=True,
@@ -644,6 +656,22 @@ class SimulationDetailResponseSerializer(serializers.Serializer):
     baseline_vessel_results = serializers.JSONField(allow_null=True)
     crane_schedule = serializers.JSONField(allow_null=True)
     policy_comparison = serializers.JSONField(allow_null=True)
+    channel_occupancy = serializers.JSONField(
+        allow_null=True,
+        required=False,
+    )
+    channel_metrics = serializers.JSONField(
+        allow_null=True,
+        required=False,
+    )
+    baseline_channel_occupancy = serializers.JSONField(
+        allow_null=True,
+        required=False,
+    )
+    baseline_channel_metrics = serializers.JSONField(
+        allow_null=True,
+        required=False,
+    )
 
 
 class SimulationErrorResponseSerializer(serializers.Serializer):
