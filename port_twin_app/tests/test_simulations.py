@@ -768,3 +768,221 @@ class CraneAwareSimulationTests(SimpleTestCase):
         self.assertEqual(second.status, "waiting")
         self.assertIsNone(second.service_start_hour)
         self.assertEqual(second.allocated_cranes, 0)
+
+
+class ChannelOccupancySimulationTests(SimpleTestCase):
+    def setUp(self):
+        self.vessels = [
+            SimulationVessel("V1", 200, 10),
+            SimulationVessel("V2", 180, 9),
+            SimulationVessel("V3", 150, 8),
+        ]
+        self.berths = [
+            SimulationBerth("B1", 250, 15),
+            SimulationBerth("B2", 250, 15),
+            SimulationBerth("B3", 250, 15),
+        ]
+
+    def make_config(
+        self,
+        *,
+        duration=12,
+        arrivals=3,
+        interval=0,
+        service_time=1,
+        capacity=1,
+        channel_length=12,
+        speed_schedule=None,
+        **kwargs,
+    ):
+        return SimulationConfig(
+            duration_hours=duration,
+            expected_arrivals=arrivals,
+            arrival_interval_hours=interval,
+            service_time_hours=service_time,
+            channel_capacity=capacity,
+            channel_length_nm=channel_length,
+            nominal_piloting_speed_schedule=speed_schedule,
+            **kwargs,
+        )
+
+    def test_capacity_one_queues_closely_spaced_inbound_vessels(self):
+        config = self.make_config(
+            duration=10,
+            arrivals=3,
+            service_time=20,
+        )
+
+        output = run_simulation(self.vessels, self.berths, config)
+
+        results = output.vessel_results
+
+        self.assertEqual(
+            [result.channel_entry_hour for result in results],
+            [0, 2, 4],
+        )
+        self.assertEqual(
+            [result.channel_exit_hour for result in results],
+            [2, 4, 6],
+        )
+        self.assertEqual(
+            [result.channel_wait_hours for result in results],
+            [0, 2, 4],
+        )
+
+        self.assertTrue(
+            all(point["vessels_in_channel"] <= 1 for point in output.channel_occupancy)
+        )
+
+        self.assertEqual(
+            [point["vessels_in_channel"] for point in output.channel_occupancy],
+            [1, 1, 1, 1, 1, 1, 0, 0, 0, 0],
+        )
+
+    def test_outbound_transit_uses_shared_channel_capacity_and_holds_berth(self):
+        vessels = self.vessels[:2]
+        berths = self.berths[:1]
+
+        config = self.make_config(
+            duration=12,
+            arrivals=2,
+            service_time=1,
+            capacity=1,
+            channel_length=6,
+        )
+
+        output = run_simulation(vessels, berths, config)
+
+        first, second = output.vessel_results
+
+        # V1 enters and exits the inbound channel.
+        self.assertEqual(first.channel_entry_hour, 0)
+        self.assertEqual(first.channel_exit_hour, 1)
+
+        # V2 uses the channel before V1 can begin its outbound transit.
+        self.assertEqual(second.channel_entry_hour, 1)
+        self.assertEqual(second.channel_exit_hour, 2)
+
+        # V1's outbound transit occupies the shared channel from hour 2
+        # to hour 3. The berth cannot be reused until that transit exits.
+        self.assertEqual(second.service_start_hour, 3)
+
+        self.assertTrue(
+            all(point["vessels_in_channel"] <= 1 for point in output.channel_occupancy)
+        )
+
+    def test_uses_scheduled_speed_for_channel_transit(self):
+        config = self.make_config(
+            duration=8,
+            arrivals=1,
+            service_time=1,
+            capacity=1,
+            channel_length=12,
+            speed_schedule=(
+                {
+                    "start_hour": 0,
+                    "end_hour": 10,
+                    "speed_knots": 12,
+                },
+            ),
+        )
+
+        output = run_simulation(self.vessels[:1], self.berths[:1], config)
+
+        result = output.vessel_results[0]
+
+        # 12 nautical miles / 12 knots = 1 hour.
+        self.assertEqual(result.channel_entry_hour, 0)
+        self.assertEqual(result.channel_exit_hour, 1)
+
+    def test_uses_six_knot_fallback_when_no_schedule_applies(self):
+        config = self.make_config(
+            duration=8,
+            arrivals=1,
+            service_time=1,
+            capacity=1,
+            channel_length=12,
+        )
+
+        output = run_simulation(self.vessels[:1], self.berths[:1], config)
+
+        result = output.vessel_results[0]
+
+        # 12 nautical miles / 6 knots = 2 hours.
+        self.assertEqual(result.channel_entry_hour, 0)
+        self.assertEqual(result.channel_exit_hour, 2)
+
+    def test_baseline_and_optimised_policies_both_obey_channel_capacity(self):
+        vessels = self.vessels[:2]
+        berths = self.berths[:2]
+
+        config = self.make_config(
+            duration=12,
+            arrivals=2,
+            service_time=8,
+            capacity=1,
+            channel_length=12,
+            available_cranes=2,
+            max_cranes_per_vessel=2,
+        )
+
+        baseline = run_crane_aware_simulation(
+            vessels,
+            berths,
+            config,
+            policy="baseline",
+        )
+        optimised = run_crane_aware_simulation(
+            vessels,
+            berths,
+            config,
+            policy="optimised",
+        )
+
+        for output in (baseline, optimised):
+            self.assertEqual(
+                [result.channel_entry_hour for result in output.vessel_results],
+                [0, 2],
+            )
+            self.assertEqual(
+                [result.channel_exit_hour for result in output.vessel_results],
+                [2, 4],
+            )
+            self.assertTrue(
+                all(
+                    point["vessels_in_channel"] <= 1
+                    for point in output.channel_occupancy
+                )
+            )
+
+    def test_channel_wait_metrics_include_inbound_and_outbound_waits(self):
+        vessels = self.vessels[:2]
+        berths = self.berths[:1]
+
+        config = self.make_config(
+            duration=12,
+            arrivals=2,
+            service_time=1,
+            capacity=1,
+            channel_length=6,
+        )
+
+        output = run_simulation(vessels, berths, config)
+
+        # Inbound waits: V1=0, V2=1.
+        # Outbound waits: V1=0, V2=0.
+        self.assertAlmostEqual(output.average_channel_wait_hours, 0.25)
+        self.assertAlmostEqual(output.max_channel_wait_hours, 1)
+
+    def test_channel_simulation_is_deterministic(self):
+        config = self.make_config(
+            duration=12,
+            arrivals=3,
+            service_time=2,
+            capacity=1,
+        )
+
+        first = run_simulation(self.vessels, self.berths, config)
+        second = run_simulation(self.vessels, self.berths, config)
+
+        self.assertEqual(first, second)
