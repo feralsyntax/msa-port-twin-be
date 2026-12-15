@@ -215,6 +215,11 @@ class VesselPositionListAPIView(generics.ListAPIView):
         if vessel_id:
             queryset = queryset.filter(vessel_id=vessel_id)
 
+        source = query_serializer.validated_data.get("source")
+
+        if source:
+            queryset = queryset.filter(source=source)
+
         return queryset
 
 
