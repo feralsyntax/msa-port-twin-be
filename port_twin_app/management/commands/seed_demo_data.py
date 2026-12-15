@@ -15,7 +15,7 @@ from port_twin_app.models import (
 
 class Command(BaseCommand):
     help = "Populate the database with demonstration data for MSA Port Twin."
-    
+
     def add_arguments(self, parser):
         parser.add_argument(
             "--reset",
@@ -34,12 +34,8 @@ class Command(BaseCommand):
         self.seed_marine_conditions()
         self.seed_scenarios()
 
-        self.stdout.write(
-            self.style.SUCCESS(
-                "Demonstration data is ready."
-            )
-        )
-    
+        self.stdout.write(self.style.SUCCESS("Demonstration data is ready."))
+
     def reset_demo_data(self):
         demo_scenario = Scenario.objects.filter(
             name="DEMO Standard Port Operations"
@@ -49,13 +45,9 @@ class Command(BaseCommand):
             demo_scenario.runs.all().delete()
             demo_scenario.delete()
 
-        VesselPosition.objects.filter(
-            vessel__name__startswith="DEMO "
-        ).delete()
+        VesselPosition.objects.filter(vessel__name__startswith="DEMO ").delete()
 
-        MarineCondition.objects.filter(
-            source=MarineCondition.DataSource.DEMO
-        ).delete()
+        MarineCondition.objects.filter(source=MarineCondition.DataSource.DEMO).delete()
 
         Vessel.objects.filter(name__startswith="DEMO ").delete()
         Berth.objects.filter(name__startswith="DEMO ").delete()
@@ -189,6 +181,7 @@ class Command(BaseCommand):
                     ),
                     "speed_over_ground": item["speed"],
                     "course_over_ground": item["course"],
+                    "source": VesselPosition.Source.DEMO,
                 },
             )
 
