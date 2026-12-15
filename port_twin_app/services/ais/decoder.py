@@ -48,12 +48,8 @@ class AISDecoder:
         sentences: Iterable[str | bytes],
         received_at: datetime | None = None,
     ) -> list[DecodedAISMessage]:
-        """Decode a batch of NMEA sentences.
-
-        IterMessages assembles multipart NMEA fragments. AIS type 24 Part A
-        and Part B are separate AIS messages and are paired separately here.
-        """
-        received_at = received_at or datetime.now(UTC)
+        """Decode NMEA sentences, preserving optional tag-block timestamps."""
+        fallback_received_at = received_at or datetime.now(UTC)
         encoded_sentences = []
 
         for sentence in sentences:
@@ -72,11 +68,36 @@ class AISDecoder:
             for wrapped_message in IterMessages(encoded_sentences):
                 try:
                     message = wrapped_message.decode()
-                    result = self.decode_message(message, received_at)
+                    message_received_at = fallback_received_at
+
+                    tag_block = getattr(wrapped_message, "tag_block", None)
+                    if tag_block is not None:
+                        tag_block.init()
+                        tag_data = tag_block.asdict()
+                        timestamp = tag_data.get("receiver_timestamp")
+
+                        if timestamp is not None:
+                            try:
+                                message_received_at = datetime.fromtimestamp(
+                                    float(timestamp),
+                                    tz=UTC,
+                                )
+                            except (TypeError, ValueError, OverflowError, OSError):
+                                logger.warning(
+                                    "Invalid AIS tag-block timestamp; "
+                                    "using receipt time."
+                                )
+
+                    result = self.decode_message(
+                        message,
+                        received_at=message_received_at,
+                    )
                     if result is not None:
                         decoded.append(result)
+
                 except Exception:
                     logger.warning("Skipping an invalid AIS message.", exc_info=True)
+
         except Exception:
             logger.warning("Unable to process AIS sentence batch.", exc_info=True)
 
