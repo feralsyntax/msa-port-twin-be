@@ -29,6 +29,38 @@ def _is_valid_dimension(value):
     )
 
 
+def _get_channel_configuration(parameters):
+    """Validate and return optional channel simulation settings."""
+
+    channel_capacity = parameters.get("channel_capacity")
+    channel_length_nm = parameters.get("channel_length_nm")
+
+    if channel_capacity is None and channel_length_nm is None:
+        return None, None, ()
+
+    if channel_capacity is None or channel_length_nm is None:
+        raise ValueError(
+            "Channel capacity and channel length must be configured together."
+        )
+
+    if (
+        isinstance(channel_capacity, bool)
+        or not isinstance(channel_capacity, int)
+        or channel_capacity < 1
+    ):
+        raise ValueError("Channel capacity must be a positive integer.")
+
+    if not _is_valid_dimension(channel_length_nm):
+        raise ValueError("Channel length must be a positive finite number.")
+
+    speed_schedule = parameters.get("nominal_piloting_speed_schedule", [])
+
+    if not isinstance(speed_schedule, (list, tuple)):
+        raise ValueError("Nominal piloting speed schedule must be a list of periods.")
+
+    return channel_capacity, channel_length_nm, tuple(speed_schedule)
+
+
 def _validate_non_negative_integer(value, name):
     """Validate a non-negative integer configuration value."""
 
@@ -205,6 +237,12 @@ def run_scenario_simulation(scenario: Scenario):
 
     vessel_type_priorities = parameters.get("vessel_type_priorities", {})
 
+    (
+        channel_capacity,
+        channel_length_nm,
+        nominal_piloting_speed_schedule,
+    ) = _get_channel_configuration(parameters)
+
     if not isinstance(vessel_type_priorities, dict):
         raise ValueError("Vessel type priorities must be a dictionary.")  # noqa: TRY004
 
@@ -336,6 +374,9 @@ def run_scenario_simulation(scenario: Scenario):
         vessel_type_priorities=vessel_type_priorities,
         available_cranes=available_cranes,
         max_cranes_per_vessel=max_cranes_per_vessel,
+        channel_capacity=channel_capacity,
+        channel_length_nm=channel_length_nm,
+        nominal_piloting_speed_schedule=nominal_piloting_speed_schedule,
     )
 
     berths = [
