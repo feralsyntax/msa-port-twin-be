@@ -226,17 +226,17 @@ def execute_simulation_run(simulation_run: SimulationRun):
                     ),
                 )
 
-            if output.baseline_output.channel_occupancy is not None:
-                SimulationResult.objects.create(
-                    simulation_run=locked_run,
-                    result_type="baseline_channel_occupancy",
-                    data=output.baseline_output.channel_occupancy,
-                )
-                SimulationResult.objects.create(
-                    simulation_run=locked_run,
-                    result_type="baseline_channel_metrics",
-                    data=_serialize_channel_metrics(output.baseline_output),
-                )
+                if output.baseline_output.channel_occupancy is not None:
+                    SimulationResult.objects.create(
+                        simulation_run=locked_run,
+                        result_type="baseline_channel_occupancy",
+                        data=output.baseline_output.channel_occupancy,
+                    )
+                    SimulationResult.objects.create(
+                        simulation_run=locked_run,
+                        result_type="baseline_channel_metrics",
+                        data=_serialize_channel_metrics(output.baseline_output),
+                    )
 
             # Save marine advisory if a prediction was pinned to the scenario.
             if marine_conditions is not None:
