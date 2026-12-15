@@ -424,6 +424,7 @@ def _run_channel_simulation(
         vessel: SimulationVessel,
         requested_hour: float,
         direction: str,
+        berth_id: str | None = None,
     ) -> None:
         channel_queue.append(
             {
@@ -431,6 +432,7 @@ def _run_channel_simulation(
                 "vessel": vessel,
                 "requested": requested_hour,
                 "direction": direction,
+                "berth_id": berth_id,
                 "sequence": len(channel_queue),
             }
         )
@@ -692,6 +694,7 @@ def _run_channel_simulation(
                     payload["vessel"],
                     payload["completion"],
                     "outbound",
+                    berth_id=payload["berth_id"],
                 )
 
         dispatch_channel(now)
