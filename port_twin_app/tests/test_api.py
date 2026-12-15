@@ -371,6 +371,7 @@ class VesselPositionAPITests(APITestCase):
             speed_over_ground=3.8,
             course_over_ground=135,
             recorded_at=now,
+            source=VesselPosition.Source.AIS,
         )
 
         VesselPosition.objects.create(
@@ -393,6 +394,8 @@ class VesselPositionAPITests(APITestCase):
         self.assertAlmostEqual(position_data["longitude"], 39.66)
         self.assertAlmostEqual(position_data["latitude"], -4.08)
 
+        self.assertEqual(position_data["source"], VesselPosition.Source.MANUAL)
+
     def test_filter_positions_by_vessel(self):
         response = self.client.get(
             reverse("port_twin_app:vessel-position-list"),
@@ -405,6 +408,40 @@ class VesselPositionAPITests(APITestCase):
             str(response.data["results"][0]["vessel"]),
             str(self.vessel.pk),
         )
+
+    def test_filter_positions_by_source(self):
+        url = reverse("port_twin_app:vessel-position-list")
+
+        manual_response = self.client.get(url, {"source": "manual"})
+        ais_response = self.client.get(url, {"source": "ais"})
+
+        self.assertEqual(manual_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(manual_response.data["count"], 1)
+        self.assertEqual(
+            manual_response.data["results"][0]["source"],
+            VesselPosition.Source.MANUAL,
+        )
+
+        self.assertEqual(ais_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(ais_response.data["count"], 1)
+        self.assertEqual(
+            ais_response.data["results"][0]["source"],
+            VesselPosition.Source.AIS,
+        )
+
+    def test_filter_positions_by_invalid_source_returns_validation_error(self):
+        response = self.client.get(
+            reverse("port_twin_app:vessel-position-list"),
+            {"source": "invalid"},
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(response.data["error"]["code"], "validation_error")
+        self.assertEqual(
+            response.data["error"]["message"],
+            "The request contains invalid data.",
+        )
+        self.assertIn("source", response.data["error"]["details"])
 
     def test_retrieve_vessel_position_history(self):
         response = self.client.get(
@@ -421,6 +458,9 @@ class VesselPositionAPITests(APITestCase):
 
         self.assertAlmostEqual(position_data["longitude"], 39.66)
         self.assertAlmostEqual(position_data["latitude"], -4.08)
+
+        self.assertEqual(position_data["source"], VesselPosition.Source.MANUAL)
+
         self.assertEqual(
             float(position_data["speed_over_ground"]),
             3.8,
