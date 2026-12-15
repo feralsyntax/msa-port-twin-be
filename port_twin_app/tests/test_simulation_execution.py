@@ -244,6 +244,126 @@ class SimulationExecutionTests(TestCase):
             -6,
         )
 
+    def test_channel_run_persists_optimised_and_baseline_channel_results(self):
+        from port_twin_app.services.simulation import (
+            SimulationOutput,
+            SimulationSummary,
+            VesselSimulationResult,
+        )
+
+        summary = SimulationSummary(
+            total_arrivals=1,
+            vessels_served=1,
+            vessels_waiting=0,
+            vessels_in_service=0,
+            average_waiting_hours=1.0,
+            average_turnaround_hours=5.0,
+            berth_utilization_percent=20.0,
+        )
+
+        vessel = VesselSimulationResult(
+            vessel_id="channel-vessel-1",
+            arrival_hour=0.0,
+            berth_id="berth-1",
+            service_start_hour=2.0,
+            service_time_hours=4.0,
+            departure_hour=6.0,
+            waiting_hours=2.0,
+            status="completed",
+            channel_wait_hours=1.0,
+            channel_entry_hour=1.0,
+            channel_exit_hour=2.0,
+        )
+
+        baseline_vessel = VesselSimulationResult(
+            vessel_id="channel-vessel-1",
+            arrival_hour=0.0,
+            berth_id="berth-1",
+            service_start_hour=3.0,
+            service_time_hours=5.0,
+            departure_hour=8.0,
+            waiting_hours=3.0,
+            status="completed",
+            channel_wait_hours=2.0,
+            channel_entry_hour=2.0,
+            channel_exit_hour=3.0,
+        )
+
+        occupancy = [
+            {"hour": 0.0, "vessels_in_channel": 0},
+            {"hour": 1.0, "vessels_in_channel": 1},
+            {"hour": 2.0, "vessels_in_channel": 0},
+        ]
+
+        baseline_occupancy = [
+            {"hour": 0.0, "vessels_in_channel": 0},
+            {"hour": 1.0, "vessels_in_channel": 0},
+            {"hour": 2.0, "vessels_in_channel": 1},
+            {"hour": 3.0, "vessels_in_channel": 0},
+        ]
+
+        baseline_output = SimulationOutput(
+            vessel_results=(baseline_vessel,),
+            summary=summary,
+            channel_occupancy=baseline_occupancy,
+            average_channel_wait_hours=2.5,
+            max_channel_wait_hours=4.0,
+        )
+
+        output = SimulationOutput(
+            vessel_results=(vessel,),
+            summary=summary,
+            baseline_output=baseline_output,
+            channel_occupancy=occupancy,
+            average_channel_wait_hours=1.5,
+            max_channel_wait_hours=3.0,
+        )
+
+        with patch(
+            "port_twin_app.services.simulation_execution.run_scenario_simulation",
+            return_value=output,
+        ):
+            execute_simulation_run(self.simulation_run)
+
+        expected_results = {
+            "channel_occupancy": occupancy,
+            "channel_metrics": {
+                "average_channel_wait_hours": 1.5,
+                "max_channel_wait_hours": 3.0,
+            },
+            "baseline_channel_occupancy": baseline_occupancy,
+            "baseline_channel_metrics": {
+                "average_channel_wait_hours": 2.5,
+                "max_channel_wait_hours": 4.0,
+            },
+        }
+
+        for result_type, expected_data in expected_results.items():
+            with self.subTest(result_type=result_type):
+                result = SimulationResult.objects.get(
+                    simulation_run=self.simulation_run,
+                    result_type=result_type,
+                )
+                self.assertEqual(result.data, expected_data)
+
+        optimised_vessels = SimulationResult.objects.get(
+            simulation_run=self.simulation_run,
+            result_type="vessel_results",
+        ).data["vessels"][0]
+
+        self.assertEqual(optimised_vessels["channel_wait_hours"], 1.0)
+        self.assertEqual(optimised_vessels["channel_entry_hour"], 1.0)
+        self.assertEqual(optimised_vessels["channel_exit_hour"], 2.0)
+
+        baseline_vessels = SimulationResult.objects.get(
+            simulation_run=self.simulation_run,
+            result_type="baseline_vessel_results",
+        ).data["vessels"][0]
+
+        self.assertEqual(baseline_vessels["channel_wait_hours"], 2.0)
+        self.assertEqual(baseline_vessels["channel_entry_hour"], 2.0)
+        self.assertEqual(baseline_vessels["channel_exit_hour"], 3.0)
+
     def test_successful_run_persists_marine_conditions(self):
         from port_twin_app.services.simulation import (
             SimulationOutput,

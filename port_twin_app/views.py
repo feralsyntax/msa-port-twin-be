@@ -522,6 +522,10 @@ class SimulationDetailView(APIView):
                 "nominal_piloting_speed_schedule": results.get(
                     "nominal_piloting_speed_schedule"
                 ),
+                "channel_occupancy": results.get("channel_occupancy"),
+                "channel_metrics": results.get("channel_metrics"),
+                "baseline_channel_occupancy": results.get("baseline_channel_occupancy"),
+                "baseline_channel_metrics": results.get("baseline_channel_metrics"),
             },
             status=status.HTTP_200_OK,
         )

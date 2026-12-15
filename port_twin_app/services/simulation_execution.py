@@ -26,27 +26,50 @@ def _serialize_summary(summary):
     }
 
 
-def _serialize_vessel_results(vessel_results):
-    """Convert individual vessel outcomes into JSON-compatible data."""
+def _serialize_vessel_results(
+    vessel_results,
+    include_channel_fields=False,
+):
+    """Convert vessel simulation results into JSON-compatible data."""
+
+    vessels = []
+
+    for result in vessel_results:
+        vessel_data = {
+            "vessel_id": result.vessel_id,
+            "arrival_hour": result.arrival_hour,
+            "berth_id": result.berth_id,
+            "service_start_hour": result.service_start_hour,
+            "service_time_hours": result.service_time_hours,
+            "service_order": result.service_order,
+            "departure_hour": result.departure_hour,
+            "waiting_hours": result.waiting_hours,
+            "status": result.status,
+            "reason": result.reason,
+            "allocated_cranes": result.allocated_cranes,
+            "allocated_crane_ids": list(result.allocated_crane_ids),
+        }
+
+        if include_channel_fields:
+            vessel_data.update(
+                {
+                    "channel_wait_hours": result.channel_wait_hours,
+                    "channel_entry_hour": result.channel_entry_hour,
+                    "channel_exit_hour": result.channel_exit_hour,
+                }
+            )
+
+        vessels.append(vessel_data)
+
+    return {"vessels": vessels}
+
+
+def _serialize_channel_metrics(output):
+    """Convert channel occupancy metrics into JSON-compatible data."""
 
     return {
-        "vessels": [
-            {
-                "vessel_id": result.vessel_id,
-                "arrival_hour": result.arrival_hour,
-                "berth_id": result.berth_id,
-                "service_start_hour": result.service_start_hour,
-                "service_time_hours": result.service_time_hours,
-                "service_order": result.service_order,
-                "departure_hour": result.departure_hour,
-                "waiting_hours": result.waiting_hours,
-                "status": result.status,
-                "reason": result.reason,
-                "allocated_cranes": result.allocated_cranes,
-                "allocated_crane_ids": list(result.allocated_crane_ids),
-            }
-            for result in vessel_results
-        ]
+        "average_channel_wait_hours": output.average_channel_wait_hours,
+        "max_channel_wait_hours": output.max_channel_wait_hours,
     }
 
 
@@ -168,8 +191,23 @@ def execute_simulation_run(simulation_run: SimulationRun):
             SimulationResult.objects.create(
                 simulation_run=simulation_run,
                 result_type="vessel_results",
-                data=_serialize_vessel_results(output.vessel_results),
+                data=_serialize_vessel_results(
+                    output.vessel_results,
+                    include_channel_fields=output.channel_occupancy is not None,
+                ),
             )
+
+            if output.channel_occupancy is not None:
+                SimulationResult.objects.create(
+                    simulation_run=simulation_run,
+                    result_type="channel_occupancy",
+                    data=output.channel_occupancy,
+                )
+                SimulationResult.objects.create(
+                    simulation_run=simulation_run,
+                    result_type="channel_metrics",
+                    data=_serialize_channel_metrics(output),
+                )
 
             # Persist baseline and optimisation comparison when available.
             if output.baseline_output is not None:
@@ -184,7 +222,11 @@ def execute_simulation_run(simulation_run: SimulationRun):
                 SimulationResult.objects.create(
                     simulation_run=simulation_run,
                     result_type="baseline_vessel_results",
-                    data=_serialize_vessel_results(baseline_output.vessel_results),
+                    data=_serialize_vessel_results(
+                        baseline_output.vessel_results,
+                        include_channel_fields=baseline_output.channel_occupancy
+                        is not None,
+                    ),
                 )
 
                 SimulationResult.objects.create(
@@ -201,6 +243,18 @@ def execute_simulation_run(simulation_run: SimulationRun):
                         output.summary,
                     ),
                 )
+
+                if baseline_output.channel_occupancy is not None:
+                    SimulationResult.objects.create(
+                        simulation_run=simulation_run,
+                        result_type="baseline_channel_occupancy",
+                        data=baseline_output.channel_occupancy,
+                    )
+                    SimulationResult.objects.create(
+                        simulation_run=simulation_run,
+                        result_type="baseline_channel_metrics",
+                        data=_serialize_channel_metrics(baseline_output),
+                    )
 
             # Save marine advisory if a prediction was pinned to the scenario.
             if marine_conditions is not None:
