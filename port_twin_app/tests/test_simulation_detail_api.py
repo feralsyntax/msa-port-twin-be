@@ -331,3 +331,84 @@ class SimulationDetailAPITests(TestCase):
         self.assertIsNone(
             response.data["nominal_piloting_speed_schedule"],
         )
+
+    def test_retrieve_simulation_with_channel_results(self):
+        occupancy = [
+            {"hour": 0.0, "vessels_in_channel": 0},
+            {"hour": 1.0, "vessels_in_channel": 1},
+            {"hour": 2.0, "vessels_in_channel": 0},
+        ]
+
+        baseline_occupancy = [
+            {"hour": 0.0, "vessels_in_channel": 0},
+            {"hour": 1.0, "vessels_in_channel": 0},
+            {"hour": 2.0, "vessels_in_channel": 1},
+        ]
+
+        channel_metrics = {
+            "average_channel_wait_hours": 1.5,
+            "max_channel_wait_hours": 3.0,
+        }
+
+        baseline_metrics = {
+            "average_channel_wait_hours": 2.5,
+            "max_channel_wait_hours": 4.0,
+        }
+
+        optimised_vessel_result = SimulationResult.objects.get(
+            simulation_run=self.simulation_run,
+            result_type="vessel_results",
+        )
+        optimised_vessel_result.data["vessels"][0].update(
+            {
+                "channel_wait_hours": 1.0,
+                "channel_entry_hour": 1.0,
+                "channel_exit_hour": 2.0,
+            }
+        )
+        optimised_vessel_result.save(update_fields=["data"])
+
+        baseline_vessel_result = SimulationResult.objects.get(
+            simulation_run=self.simulation_run,
+            result_type="baseline_vessel_results",
+        )
+        baseline_vessel_result.data["vessels"][0].update(
+            {
+                "channel_wait_hours": 2.0,
+                "channel_entry_hour": 2.0,
+                "channel_exit_hour": 3.0,
+            }
+        )
+        baseline_vessel_result.save(update_fields=["data"])
+
+        channel_results = {
+            "channel_occupancy": occupancy,
+            "channel_metrics": channel_metrics,
+            "baseline_channel_occupancy": baseline_occupancy,
+            "baseline_channel_metrics": baseline_metrics,
+        }
+
+        for result_type, data in channel_results.items():
+            SimulationResult.objects.create(
+                simulation_run=self.simulation_run,
+                result_type=result_type,
+                data=data,
+            )
+
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, 200)
+
+        for result_type, expected_data in channel_results.items():
+            with self.subTest(result_type=result_type):
+                self.assertEqual(response.data[result_type], expected_data)
+
+        vessel = response.data["vessel_results"]["vessels"][0]
+        self.assertEqual(vessel["channel_wait_hours"], 1.0)
+        self.assertEqual(vessel["channel_entry_hour"], 1.0)
+        self.assertEqual(vessel["channel_exit_hour"], 2.0)
+
+        baseline_vessel = response.data["baseline_vessel_results"]["vessels"][0]
+        self.assertEqual(baseline_vessel["channel_wait_hours"], 2.0)
+        self.assertEqual(baseline_vessel["channel_entry_hour"], 2.0)
+        self.assertEqual(baseline_vessel["channel_exit_hour"], 3.0)
