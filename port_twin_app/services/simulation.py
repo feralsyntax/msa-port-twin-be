@@ -36,6 +36,9 @@ class SimulationConfig:
     vessel_type_priorities: dict[str, int] | None = None
     available_cranes: int = 4
     max_cranes_per_vessel: int = 2
+    channel_capacity: int | None = None
+    channel_length_nm: float | None = None
+    nominal_piloting_speed_schedule: tuple | None = None
 
 
 @dataclass(frozen=True)
@@ -54,6 +57,9 @@ class VesselSimulationResult:
     service_order: int | None = None
     allocated_cranes: int = 0
     allocated_crane_ids: tuple[int, ...] = ()
+    channel_wait_hours: float | None = None
+    channel_entry_hour: float | None = None
+    channel_exit_hour: float | None = None
 
 
 @dataclass(frozen=True)
@@ -76,6 +82,9 @@ class SimulationOutput:
     vessel_results: tuple[VesselSimulationResult, ...]
     summary: SimulationSummary
     baseline_output: "SimulationOutput | None" = None
+    channel_occupancy: tuple | None = None
+    average_channel_wait_hours: float | None = None
+    max_channel_wait_hours: float | None = None
 
 
 def _is_finite_number(value: object) -> bool:
