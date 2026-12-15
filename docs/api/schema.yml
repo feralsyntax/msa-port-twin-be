@@ -1763,6 +1763,14 @@ components:
           nullable: true
         policy_comparison:
           nullable: true
+        channel_occupancy:
+          nullable: true
+        channel_metrics:
+          nullable: true
+        baseline_channel_occupancy:
+          nullable: true
+        baseline_channel_metrics:
+          nullable: true
       required:
       - baseline_summary
       - baseline_vessel_results
@@ -2198,6 +2206,18 @@ components:
           format: double
           nullable: true
         waiting_hours:
+          type: number
+          format: double
+          nullable: true
+        channel_wait_hours:
+          type: number
+          format: double
+          nullable: true
+        channel_entry_hour:
+          type: number
+          format: double
+          nullable: true
+        channel_exit_hour:
           type: number
           format: double
           nullable: true
