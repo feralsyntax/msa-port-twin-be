@@ -394,7 +394,7 @@ class VesselPositionAPITests(APITestCase):
         self.assertAlmostEqual(position_data["longitude"], 39.66)
         self.assertAlmostEqual(position_data["latitude"], -4.08)
 
-        self.assertEqual(position_data["source"], VesselPosition.Source.MANUAL)
+        self.assertEqual(position_data["source"], VesselPosition.Source.AIS)
 
     def test_filter_positions_by_vessel(self):
         response = self.client.get(
@@ -459,7 +459,7 @@ class VesselPositionAPITests(APITestCase):
         self.assertAlmostEqual(position_data["longitude"], 39.66)
         self.assertAlmostEqual(position_data["latitude"], -4.08)
 
-        self.assertEqual(position_data["source"], VesselPosition.Source.MANUAL)
+        self.assertEqual(position_data["source"], VesselPosition.Source.AIS)
 
         self.assertEqual(
             float(position_data["speed_over_ground"]),
