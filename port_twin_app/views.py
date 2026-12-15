@@ -215,6 +215,11 @@ class VesselPositionListAPIView(generics.ListAPIView):
         if vessel_id:
             queryset = queryset.filter(vessel_id=vessel_id)
 
+        source = query_serializer.validated_data.get("source")
+
+        if source:
+            queryset = queryset.filter(source=source)
+
         return queryset
 
 
@@ -730,6 +735,12 @@ class DataStatusAPIView(APIView):
             {"source": item["source"], "count": item["count"]} for item in source_counts
         ]
 
+        position_source_counts = list(
+            vessel_positions.values("source")
+            .annotate(count=Count("id"))
+            .order_by("source")
+        )
+
         backend = settings.MARINE_AI_BACKEND
         checkpoint_path = Path(settings.MARINE_AI_CHECKPOINT)
         endpoint_configured = bool(settings.MARINE_AI_MODELARTS_ENDPOINT.strip())
@@ -800,6 +811,7 @@ class DataStatusAPIView(APIView):
             },
             "vessel_positions": {
                 "total_records": vessel_positions.count(),
+                "source_counts": position_source_counts,
                 "latest_recorded_at": (
                     latest_position.recorded_at if latest_position else None
                 ),

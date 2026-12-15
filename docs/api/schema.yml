@@ -584,6 +584,19 @@ paths:
         schema:
           type: integer
       - in: query
+        name: source
+        schema:
+          enum:
+          - manual
+          - ais
+          - demo
+          type: string
+          minLength: 1
+        description: |-
+          * `manual` - Manual
+          * `ais` - AIS
+          * `demo` - Demo
+      - in: query
         name: vessel
         schema:
           type: string
@@ -2033,6 +2046,10 @@ components:
           readOnly: true
           nullable: true
           description: Vessel course in degrees.
+        source:
+          allOf:
+          - $ref: '#/components/schemas/VesselPositionSourceEnum'
+          readOnly: true
         recorded_at:
           type: string
           format: date-time
@@ -2048,6 +2065,7 @@ components:
       - latitude
       - longitude
       - recorded_at
+      - source
       - speed_over_ground
       - vessel
     VesselPositionDataStatus:
@@ -2063,10 +2081,25 @@ components:
           type: string
           format: date-time
           nullable: true
+        source_counts:
+          type: array
+          items:
+            $ref: '#/components/schemas/DataSourceCount'
       required:
       - latest_ingested_at
       - latest_recorded_at
+      - source_counts
       - total_records
+    VesselPositionSourceEnum:
+      enum:
+      - manual
+      - ais
+      - demo
+      type: string
+      description: |-
+        * `manual` - Manual
+        * `ais` - AIS
+        * `demo` - Demo
     VesselResponse:
       type: object
       properties:

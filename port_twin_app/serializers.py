@@ -106,6 +106,10 @@ class VesselResponseSerializer(serializers.ModelSerializer):
 
 class VesselPositionQuerySerializer(serializers.Serializer):
     vessel = serializers.UUIDField(required=False)
+    source = serializers.ChoiceField(
+        choices=VesselPosition.Source.choices,
+        required=False,
+    )
 
 
 class VesselListQuerySerializer(serializers.Serializer):
@@ -231,6 +235,7 @@ class VesselPositionSerializer(serializers.ModelSerializer):
             "latitude",
             "speed_over_ground",
             "course_over_ground",
+            "source",
             "recorded_at",
             "created_at",
         ]
@@ -950,6 +955,7 @@ class VesselPositionDataStatusSerializer(serializers.Serializer):
     total_records = serializers.IntegerField()
     latest_recorded_at = serializers.DateTimeField(allow_null=True)
     latest_ingested_at = serializers.DateTimeField(allow_null=True)
+    source_counts = DataSourceCountSerializer(many=True)
 
 
 class AISDataStatusSerializer(serializers.Serializer):
