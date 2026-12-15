@@ -44,9 +44,21 @@ def _serialize_vessel_results(vessel_results):
                 "reason": result.reason,
                 "allocated_cranes": result.allocated_cranes,
                 "allocated_crane_ids": list(result.allocated_crane_ids),
+                "channel_wait_hours": result.channel_wait_hours,
+                "channel_entry_hour": result.channel_entry_hour,
+                "channel_exit_hour": result.channel_exit_hour,
             }
             for result in vessel_results
         ]
+    }
+
+
+def _serialize_channel_metrics(output):
+    """Convert channel occupancy metrics into JSON-compatible data."""
+
+    return {
+        "average_channel_wait_hours": output.average_channel_wait_hours,
+        "max_channel_wait_hours": output.max_channel_wait_hours,
     }
 
 
@@ -171,6 +183,18 @@ def execute_simulation_run(simulation_run: SimulationRun):
                 data=_serialize_vessel_results(output.vessel_results),
             )
 
+            if output.channel_occupancy is not None:
+                SimulationResult.objects.create(
+                    simulation_run=locked_run,
+                    result_type="channel_occupancy",
+                    data=output.channel_occupancy,
+                )
+                SimulationResult.objects.create(
+                    simulation_run=locked_run,
+                    result_type="channel_metrics",
+                    data=_serialize_channel_metrics(output),
+                )
+
             # Persist baseline and optimisation comparison when available.
             if output.baseline_output is not None:
                 baseline_output = output.baseline_output
@@ -200,6 +224,18 @@ def execute_simulation_run(simulation_run: SimulationRun):
                         baseline_output.summary,
                         output.summary,
                     ),
+                )
+
+            if output.baseline_output.channel_occupancy is not None:
+                SimulationResult.objects.create(
+                    simulation_run=locked_run,
+                    result_type="baseline_channel_occupancy",
+                    data=output.baseline_output.channel_occupancy,
+                )
+                SimulationResult.objects.create(
+                    simulation_run=locked_run,
+                    result_type="baseline_channel_metrics",
+                    data=_serialize_channel_metrics(output.baseline_output),
                 )
 
             # Save marine advisory if a prediction was pinned to the scenario.
