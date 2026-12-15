@@ -398,7 +398,6 @@ def _run_channel_simulation(
             {"index": index, "vessel": vessel, "arrival": arrival},
         )
 
-    berth_by_id = {berth.berth_id: berth for berth in berths}
     berth_available_at = {berth.berth_id: 0.0 for berth in berths}
     crane_available_at = {crane_id: 0.0 for crane_id in range(config.available_cranes)}
 
