@@ -59,6 +59,7 @@ class AISIngestionService:
                         mmsi=message.mmsi,
                         name=message.name or f"AIS vessel {message.mmsi}",
                         vessel_type=(message.vessel_type or Vessel.VesselType.UNKNOWN),
+                        source=Vessel.Source.AIS,
                     )
                     result["vessels_created"] += 1
 

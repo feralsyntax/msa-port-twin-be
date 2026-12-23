@@ -1,5 +1,6 @@
 import math
 import re
+from datetime import datetime
 from decimal import Decimal
 
 from django.contrib.gis.geos import Point
@@ -85,8 +86,19 @@ class VesselCreateRequestSerializer(serializers.ModelSerializer):
 
         return normalized_value
 
+    def create(self, validated_data):
+        validated_data["source"] = Vessel.Source.FRONTEND
+        return super().create(validated_data)
+
 
 class VesselResponseSerializer(serializers.ModelSerializer):
+    longitude = serializers.SerializerMethodField()
+    latitude = serializers.SerializerMethodField()
+    speed_over_ground = serializers.SerializerMethodField()
+    course_over_ground = serializers.SerializerMethodField()
+    position_recorded_at = serializers.SerializerMethodField()
+    position_source = serializers.SerializerMethodField()
+
     class Meta:
         model = Vessel
         fields = [  # noqa: RUF012
@@ -98,10 +110,65 @@ class VesselResponseSerializer(serializers.ModelSerializer):
             "length_overall",
             "width",
             "draft",
+            "source",
+            "longitude",
+            "latitude",
+            "speed_over_ground",
+            "course_over_ground",
+            "position_recorded_at",
+            "position_source",
             "created_at",
             "updated_at",
         ]
         read_only_fields = fields
+
+    def _get_latest_position(self, obj) -> VesselPosition | None:
+        if not hasattr(obj, "_serialized_latest_position"):
+            prefetched = getattr(obj, "latest_positions", None)
+
+            if prefetched is not None:
+                position = prefetched[0] if prefetched else None
+            else:
+                position = obj.position_history.order_by(
+                    "-recorded_at",
+                    "-created_at",
+                ).first()
+
+            obj._serialized_latest_position = position
+
+        return obj._serialized_latest_position
+
+    def get_longitude(self, obj) -> float | None:
+        position = self._get_latest_position(obj)
+        return position.position.x if position else None
+
+    def get_latitude(self, obj) -> float | None:
+        position = self._get_latest_position(obj)
+        return position.position.y if position else None
+
+    def get_speed_over_ground(self, obj) -> float | None:
+        position = self._get_latest_position(obj)
+        return (
+            float(position.speed_over_ground)
+            if (position and position.speed_over_ground is not None)
+            else None
+        )
+
+    def get_course_over_ground(self, obj) -> float | None:
+        position = self._get_latest_position(obj)
+        return (
+            float(position.course_over_ground)
+            if (position and position.course_over_ground is not None)
+            else None
+        )
+
+    def get_position_recorded_at(self, obj) -> datetime | None:
+        position = self._get_latest_position(obj)
+        return position.recorded_at if position else None
+
+    def get_position_source(self, obj) -> str | None:
+        position = self._get_latest_position(obj)
+        return position.source if position else None
 
 
 class VesselPositionQuerySerializer(serializers.Serializer):
