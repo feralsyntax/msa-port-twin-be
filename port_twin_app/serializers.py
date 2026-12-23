@@ -1,5 +1,6 @@
 import math
 import re
+from datetime import datetime
 from decimal import Decimal
 
 from django.contrib.gis.geos import Point
@@ -121,7 +122,7 @@ class VesselResponseSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = fields
 
-    def _get_latest_position(self, obj):
+    def _get_latest_position(self, obj) -> VesselPosition | None:
         if not hasattr(obj, "_serialized_latest_position"):
             prefetched = getattr(obj, "latest_positions", None)
 
@@ -137,27 +138,35 @@ class VesselResponseSerializer(serializers.ModelSerializer):
 
         return obj._serialized_latest_position
 
-    def get_longitude(self, obj):
+    def get_longitude(self, obj) -> float | None:
         position = self._get_latest_position(obj)
         return position.position.x if position else None
 
-    def get_latitude(self, obj):
+    def get_latitude(self, obj) -> float | None:
         position = self._get_latest_position(obj)
         return position.position.y if position else None
 
-    def get_speed_over_ground(self, obj):
+    def get_speed_over_ground(self, obj) -> float | None:
         position = self._get_latest_position(obj)
-        return position.speed_over_ground if position else None
+        return (
+            float(position.speed_over_ground)
+            if (position and position.speed_over_ground is not None)
+            else None
+        )
 
-    def get_course_over_ground(self, obj):
+    def get_course_over_ground(self, obj) -> float | None:
         position = self._get_latest_position(obj)
-        return position.course_over_ground if position else None
+        return (
+            float(position.course_over_ground)
+            if (position and position.course_over_ground is not None)
+            else None
+        )
 
-    def get_position_recorded_at(self, obj):
+    def get_position_recorded_at(self, obj) -> datetime | None:
         position = self._get_latest_position(obj)
         return position.recorded_at if position else None
 
-    def get_position_source(self, obj):
+    def get_position_source(self, obj) -> str | None:
         position = self._get_latest_position(obj)
         return position.source if position else None
 
