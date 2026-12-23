@@ -2151,6 +2151,39 @@ components:
           readOnly: true
           nullable: true
           description: Vessel draft in metres.
+        source:
+          allOf:
+          - $ref: '#/components/schemas/VesselResponseSourceEnum'
+          readOnly: true
+        longitude:
+          type: number
+          format: double
+          nullable: true
+          readOnly: true
+        latitude:
+          type: number
+          format: double
+          nullable: true
+          readOnly: true
+        speed_over_ground:
+          type: number
+          format: double
+          nullable: true
+          readOnly: true
+        course_over_ground:
+          type: number
+          format: double
+          nullable: true
+          readOnly: true
+        position_recorded_at:
+          type: string
+          format: date-time
+          nullable: true
+          readOnly: true
+        position_source:
+          type: string
+          nullable: true
+          readOnly: true
         created_at:
           type: string
           format: date-time
@@ -2160,16 +2193,33 @@ components:
           format: date-time
           readOnly: true
       required:
+      - course_over_ground
       - created_at
       - draft
       - id
       - imo_number
+      - latitude
       - length_overall
+      - longitude
       - mmsi
       - name
+      - position_recorded_at
+      - position_source
+      - source
+      - speed_over_ground
       - updated_at
       - vessel_type
       - width
+    VesselResponseSourceEnum:
+      enum:
+      - ais
+      - frontend
+      - demo
+      type: string
+      description: |-
+        * `ais` - AIS
+        * `frontend` - Frontend
+        * `demo` - Demo
     VesselResults:
       type: object
       properties:
