@@ -18,6 +18,11 @@ class Vessel(models.Model):
         OTHER = "other", "Other"
         UNKNOWN = "unknown", "Unknown"
 
+    class Source(models.TextChoices):
+        AIS = "ais", "AIS"
+        FRONTEND = "frontend", "Frontend"
+        DEMO = "demo", "Demo"
+
     id = models.UUIDField(
         primary_key=True, default=uuid.uuid4, unique=True, editable=False
     )
@@ -57,6 +62,12 @@ class Vessel(models.Model):
         blank=True,
         null=True,
         help_text="Vessel draft in metres.",
+    )
+    source = models.CharField(
+        max_length=16,
+        choices=Source.choices,
+        default=Source.FRONTEND,
+        db_index=True,
     )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
