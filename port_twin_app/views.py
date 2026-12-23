@@ -91,11 +91,19 @@ logger = logging.getLogger(__name__)
 )
 class VesselListAPIView(generics.ListCreateAPIView):
     """
-    Get a list of all vessels or register a new vessel
+    Get a list of operational vessels or register a new vessel.
+    Demo vessels are excluded from the list.
     """
 
-    queryset = Vessel.objects.all()
     serializer_class = VesselResponseSerializer
+
+    def get_queryset(self):
+        return Vessel.objects.filter(
+            source__in=[
+                Vessel.Source.AIS,
+                Vessel.Source.FRONTEND,
+            ]
+        ).prefetch_related("position_history")
 
     def create(self, request, *args, **kwargs):
         request_serializer = VesselCreateRequestSerializer(
@@ -103,7 +111,7 @@ class VesselListAPIView(generics.ListCreateAPIView):
             context=self.get_serializer_context(),
         )
         request_serializer.is_valid(raise_exception=True)
-        vessel = request_serializer.save()
+        vessel = request_serializer.save(source=Vessel.Source.FRONTEND)
 
         response_serializer = VesselResponseSerializer(
             vessel,
