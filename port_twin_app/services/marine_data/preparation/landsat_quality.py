@@ -55,7 +55,7 @@ def discover_scenes(source_dir):
     Files may be stored in individual scene folders or together in a flat
     directory. Matching by product ID supports both layouts.
     """
-    source_dir = Path(source_dir)
+    source_dir = Path(source_dir).expanduser()
 
     if not source_dir.is_dir():
         raise ValueError(f"Landsat source directory does not exist: {source_dir}")
@@ -79,8 +79,7 @@ def discover_scenes(source_dir):
     scenes = []
 
     for product_id, entries in sorted(grouped.items()):
-        # Duplicate metadata files are reported, but the product is assessed
-        # only once using a deterministic metadata-file choice.
+        # Assess each product once, even if duplicate MTL files exist.
         mtl_path, metadata = sorted(entries, key=lambda item: str(item[0]))[0]
 
         product_files = [path for path in files if product_id in path.name]
@@ -123,6 +122,7 @@ def _zone_geometry(zone):
 
 
 def _validate_scene_datasets(datasets):
+    """Ensure all required rasters share the same pixel grid."""
     reference = datasets["SR_B2"]
 
     for name, dataset in datasets.items():
@@ -166,25 +166,27 @@ def _read_zone_arrays(datasets, zone):
 
 
 def _valid_pixels(arrays, inside_zone):
+    """Return pixels with valid reflectance and usable QA observations."""
     valid = inside_zone.copy()
 
     for band in REFLECTANCE_BANDS:
         data = arrays[band]
-        valid &= ~np.ma.getmaskarray(data)
-        valid &= np.isfinite(data.filled(np.nan))
 
-        # Landsat Collection 2 Level-2 surface-reflectance products use
-        # zero as the fill value.
-        valid &= data.filled(0) != 0
+        values = data.astype(np.float32).filled(np.nan)
+        valid &= np.isfinite(values)
+        valid &= values != 0
 
     qa_pixel = arrays["QA_PIXEL"]
     qa_radsat = arrays["QA_RADSAT"]
 
+    # Both QA layers must contain actual observations.
     valid &= ~np.ma.getmaskarray(qa_pixel)
     valid &= ~np.ma.getmaskarray(qa_radsat)
 
     qa_pixel_values = qa_pixel.filled(0).astype(np.uint16)
-    valid &= (qa_pixel_values & 1) == 0  # Exclude fill pixels.
+
+    # QA_PIXEL bit 0 indicates fill.
+    valid &= (qa_pixel_values & 1) == 0
 
     return valid
 
@@ -205,8 +207,6 @@ def assess_scene_zone(scene, zone):
 
     with rasterio.open(scene["bands"]["SR_B2"]) as reference:
         datasets = {"SR_B2": reference}
-
-        # Keep the reference dataset open while validating and reading.
         opened = {}
 
         try:
@@ -263,10 +263,11 @@ def assess_scene_zone(scene, zone):
             terrain_occlusion = (qa_radsat & TERRAIN_OCCLUSION_MASK) != 0
 
             saturated_pixels = int((radsat_valid & saturated).sum())
+
             terrain_occlusion_pixels = int((radsat_valid & terrain_occlusion).sum())
 
-            # Clear pixels are valid observations without the specified
-            # atmospheric, snow, saturation, or terrain-occlusion flags.
+            # Clear pixels exclude atmospheric flags, snow, saturation,
+            # terrain occlusion, invalid reflectance and invalid QA.
             atmospheric_flags = sum(1 << bit for bit in (1, 2, 3, 4, 5))
 
             clear = (
@@ -277,7 +278,10 @@ def assess_scene_zone(scene, zone):
             )
 
             clear_pixels = int(clear.sum())
-            clear_water_pixels = int((clear & ((qa_pixel & (1 << 7)) != 0)).sum())
+
+            clear_water_pixels = int(
+                (clear & ((qa_pixel & QA_PIXEL_FLAGS["water"]) != 0)).sum()
+            )
 
             metadata = scene["metadata"]
 
@@ -337,7 +341,6 @@ def assess_landsat_collection(source_dir, limit=None):
         }
 
         if missing:
-            inventory_row["status"] = "incomplete"
             inventory.append(inventory_row)
             continue
 
