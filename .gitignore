@@ -262,3 +262,6 @@ kaggle_experiment_b.zip
 
 ## FNO Checkpoints
 artifacts/*.pt
+
+# Generated Landsat quality assessment reports
+data/processed/marine/landsat_quality/

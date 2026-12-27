@@ -34,7 +34,7 @@ MTL_VALUE_PATTERN = re.compile(r'^\s*([A-Z0-9_]+)\s*=\s*"?([^"]*?)"?\s*$')
 
 
 def parse_mtl(path):
-    """Read the flat key/value metadata needed from a Landsat MTL file."""
+    """Read MTL metadata while preserving the first occurrence of each key."""
     metadata = {}
 
     with path.open(encoding="utf-8", errors="replace") as source:
@@ -42,7 +42,12 @@ def parse_mtl(path):
             match = MTL_VALUE_PATTERN.match(line)
 
             if match:
-                metadata[match.group(1)] = match.group(2).strip()
+                key = match.group(1)
+                value = match.group(2).strip()
+
+                # Preserve PRODUCT_CONTENTS values instead of allowing
+                # nested Level-1 metadata to overwrite Level-2 values.
+                metadata.setdefault(key, value)
 
     return metadata
 
