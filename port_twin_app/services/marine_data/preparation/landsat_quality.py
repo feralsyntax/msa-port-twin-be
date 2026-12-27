@@ -5,9 +5,8 @@ from pathlib import Path
 import numpy as np
 import rasterio
 from rasterio.errors import WindowError
-from rasterio.features import geometry_mask
+from rasterio.features import geometry_mask, geometry_window
 from rasterio.warp import transform_geom
-from rasterio.windows import geometry_window
 from rasterio.windows import transform as window_transform
 
 from port_twin_app.services.marine_data.domains.mombasa_channel import (
