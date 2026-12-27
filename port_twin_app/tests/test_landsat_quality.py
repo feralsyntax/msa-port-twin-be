@@ -163,3 +163,156 @@ class LandsatQualityTests(SimpleTestCase):
 
         self.assertEqual(len(scenes), 1)
         self.assertEqual(scenes[0]["duplicate_mtl_count"], 1)
+
+    def _set_pixel(self, band_name, row, col, value, nodata=None):
+        """Modify one pixel in a test raster, optionally marking a nodata value."""
+        with rasterio.open(self.bands[band_name], "r+") as dataset:
+            if nodata is not None:
+                dataset.nodata = nodata
+
+            data = dataset.read(1)
+            data[row, col] = value
+            dataset.write(data, 1)
+
+    def test_each_qa_pixel_flag_is_handled_correctly(self):
+        """Atmospheric flags and fill must not contribute to clear pixels."""
+        flags = {
+            "fill": 0,
+            "dilated_cloud": 1,
+            "cirrus": 2,
+            "cloud": 3,
+            "cloud_shadow": 4,
+            "snow": 5,
+        }
+
+        for name, bit in flags.items():
+            with self.subTest(flag=name):
+                self._set_pixel("QA_PIXEL", 10, 10, 1 << bit)
+
+                result = assess_scene_zone(self.scene, self.zone)
+
+                # The fill flag invalidates the observation entirely.
+                if name == "fill":
+                    self.assertEqual(
+                        result["valid_data_pixels"],
+                        result["domain_pixels"] - 1,
+                    )
+                else:
+                    self.assertEqual(
+                        result["valid_data_pixels"],
+                        result["domain_pixels"],
+                    )
+
+                # The flagged pixel and the existing saturated pixel
+                # must both be excluded from clear coverage.
+                self.assertEqual(
+                    result["clear_pixels"],
+                    result["domain_pixels"] - 2,
+                )
+
+    def test_water_flag_does_not_determine_clear_pixel_eligibility(self):
+        """A clear pixel remains clear even when QA_PIXEL does not flag water."""
+        # Remove the water flag from a pixel that is otherwise clear.
+        self._set_pixel("QA_PIXEL", 10, 10, 0)
+
+        result = assess_scene_zone(self.scene, self.zone)
+
+        self.assertEqual(
+            result["clear_pixels"],
+            result["domain_pixels"] - 1,
+        )
+        self.assertEqual(
+            result["clear_water_pixels"],
+            result["clear_pixels"] - 1,
+        )
+
+    def test_water_flag_is_counted_for_clear_pixels(self):
+        """A clear pixel carrying the water flag contributes to clear water."""
+        self._set_pixel("QA_PIXEL", 10, 10, 1 << 7)
+
+        result = assess_scene_zone(self.scene, self.zone)
+
+        self.assertEqual(
+            result["clear_pixels"],
+            result["domain_pixels"] - 1,
+        )
+        self.assertEqual(
+            result["clear_water_pixels"],
+            result["clear_pixels"],
+        )
+
+    def test_all_reflectance_saturation_bits_are_excluded(self):
+        """Saturation in any of SR_B2 through SR_B5 excludes the pixel."""
+        for bit in (1, 2, 3, 4):
+            with self.subTest(saturation_bit=bit):
+                self._set_pixel("QA_RADSAT", 10, 11, 1 << bit)
+
+                result = assess_scene_zone(self.scene, self.zone)
+
+                self.assertEqual(
+                    result["saturated_pixels_b2_b5"],
+                    1,
+                )
+                self.assertEqual(
+                    result["clear_pixels"],
+                    result["domain_pixels"] - 2,
+                )
+
+    def test_terrain_occlusion_is_excluded_from_clear_pixels(self):
+        self._set_pixel("QA_RADSAT", 10, 11, 1 << 11)
+
+        result = assess_scene_zone(self.scene, self.zone)
+
+        self.assertEqual(
+            result["terrain_occlusion_pixels"],
+            1,
+        )
+        self.assertEqual(
+            result["clear_pixels"],
+            result["domain_pixels"] - 2,
+        )
+
+    def test_masked_qa_pixel_observation_is_invalid(self):
+        self._set_pixel(
+            "QA_PIXEL",
+            10,
+            10,
+            65535,
+            nodata=65535,
+        )
+
+        result = assess_scene_zone(self.scene, self.zone)
+
+        self.assertEqual(
+            result["valid_data_pixels"],
+            result["domain_pixels"] - 1,
+        )
+
+    def test_masked_qa_radsat_observation_is_invalid(self):
+        self._set_pixel(
+            "QA_RADSAT",
+            10,
+            10,
+            65535,
+            nodata=65535,
+        )
+
+        result = assess_scene_zone(self.scene, self.zone)
+
+        self.assertEqual(
+            result["valid_data_pixels"],
+            result["domain_pixels"] - 1,
+        )
+
+    def test_zero_reflectance_value_is_invalid(self):
+        # Make the test pixel otherwise clear so the reflectance value
+        # is the reason it is excluded from valid observations.
+        self._set_pixel("QA_PIXEL", 10, 10, 1 << 7)
+        self._set_pixel("SR_B3", 10, 10, 0)
+
+        result = assess_scene_zone(self.scene, self.zone)
+
+        self.assertEqual(
+            result["valid_data_pixels"],
+            result["domain_pixels"] - 1,
+        )
