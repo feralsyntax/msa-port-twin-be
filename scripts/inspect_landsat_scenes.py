@@ -1,3 +1,4 @@
+import sys
 from contextlib import ExitStack
 from pathlib import Path
 
@@ -6,8 +7,11 @@ import numpy as np
 import rasterio
 from decouple import config
 
-from port_twin_app.services.marine_data.domains.mombasa_channel import ZONES
-from port_twin_app.services.marine_data.preparation.landsat_quality import (
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(PROJECT_ROOT))
+
+from port_twin_app.services.marine_data.domains.mombasa_channel import ZONES  # noqa: E402
+from port_twin_app.services.marine_data.preparation.landsat_quality import (  # noqa: E402
     REQUIRED_FILES,
     _read_zone_arrays,
     _validate_scene_datasets,
