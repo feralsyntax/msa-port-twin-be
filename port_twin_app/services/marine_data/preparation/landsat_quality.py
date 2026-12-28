@@ -142,7 +142,7 @@ def _validate_scene_datasets(datasets):
             raise ValueError(f"{name} has a different pixel grid from SR_B2")
 
 
-def _read_zone_arrays(datasets, zone):
+def _read_zone_arrays(datasets, zone, return_window=False):
     reference = datasets["SR_B2"]
 
     geometry = transform_geom(
@@ -167,6 +167,9 @@ def _read_zone_arrays(datasets, zone):
         transform=window_transform(window, reference.transform),
         invert=True,
     )
+
+    if return_window:
+        return arrays, inside_zone, window
 
     return arrays, inside_zone
 
