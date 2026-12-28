@@ -265,3 +265,6 @@ artifacts/*.pt
 
 # Generated Landsat quality assessment reports
 data/processed/marine/landsat_quality/
+
+# Generated Landsat visual inspection images
+data/processed/marine/landsat_visual_inspection/
