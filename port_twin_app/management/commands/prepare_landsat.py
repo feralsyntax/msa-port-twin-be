@@ -1,5 +1,5 @@
-import os
 from pathlib import Path
+from decouple import config
 
 import rasterio
 from django.core.management.base import BaseCommand, CommandError
@@ -21,7 +21,7 @@ class Command(BaseCommand):
     def add_arguments(self, parser):
         parser.add_argument(
             "--source-dir",
-            default=os.environ.get("LANDSAT_DATA_DIR"),
+            default=config("LANDSAT_DATA_DIR"),
             help="Directory containing Landsat Collection 2 Level-2 scenes.",
         )
         parser.add_argument(
