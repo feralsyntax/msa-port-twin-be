@@ -30,6 +30,8 @@ QA_PIXEL_FLAGS = {
 REFLECTANCE_SATURATION_MASK = sum(1 << bit for bit in (1, 2, 3, 4))
 TERRAIN_OCCLUSION_MASK = 1 << 11
 
+ATMOSPHERIC_FLAGS_MASK = sum(1 << bit for bit in (1, 2, 3, 4, 5))
+
 MTL_VALUE_PATTERN = re.compile(r'^\s*([A-Z0-9_]+)\s*=\s*"?([^"]*?)"?\s*$')
 
 
@@ -195,6 +197,31 @@ def _valid_pixels(arrays, inside_zone):
     return valid
 
 
+def build_observation_masks(arrays, inside_zone):
+    """
+    Build valid-observation and clear-observation masks.
+
+    Water is deliberately not part of clear-pixel eligibility:
+    QA_PIXEL's water bit is retained as an auxiliary observation flag.
+    """
+    valid = _valid_pixels(arrays, inside_zone)
+
+    qa_pixel = arrays["QA_PIXEL"].filled(0).astype(np.uint16)
+    qa_radsat = arrays["QA_RADSAT"].filled(0).astype(np.uint16)
+
+    saturated = (qa_radsat & REFLECTANCE_SATURATION_MASK) != 0
+    terrain_occlusion = (qa_radsat & TERRAIN_OCCLUSION_MASK) != 0
+
+    clear = (
+        valid
+        & ((qa_pixel & ATMOSPHERIC_FLAGS_MASK) == 0)
+        & ~saturated
+        & ~terrain_occlusion
+    )
+
+    return valid, clear
+
+
 def _percentage(numerator, denominator):
     if denominator == 0:
         return None
@@ -248,14 +275,12 @@ def assess_scene_zone(scene, zone):
                     "clear_pixels": 0,
                 }
 
-            valid = _valid_pixels(arrays, inside_zone)
-            valid_pixels = int(valid.sum())
+            valid, clear = build_observation_masks(arrays, inside_zone)
 
             qa_pixel = arrays["QA_PIXEL"].filled(0).astype(np.uint16)
             qa_radsat = arrays["QA_RADSAT"].filled(0).astype(np.uint16)
 
             qa_valid = inside_zone & ~np.ma.getmaskarray(arrays["QA_PIXEL"])
-
             radsat_valid = inside_zone & ~np.ma.getmaskarray(arrays["QA_RADSAT"])
 
             flag_counts = {
@@ -267,19 +292,10 @@ def assess_scene_zone(scene, zone):
             terrain_occlusion = (qa_radsat & TERRAIN_OCCLUSION_MASK) != 0
 
             saturated_pixels = int((radsat_valid & saturated).sum())
-
             terrain_occlusion_pixels = int((radsat_valid & terrain_occlusion).sum())
 
-            # Clear pixels exclude atmospheric flags, snow, saturation,
-            # terrain occlusion, invalid reflectance and invalid QA.
-            atmospheric_flags = sum(1 << bit for bit in (1, 2, 3, 4, 5))
-
-            clear = (
-                valid
-                & ((qa_pixel & atmospheric_flags) == 0)
-                & ~saturated
-                & ~terrain_occlusion
-            )
+            valid_pixels = int(valid.sum())
+            clear_pixels = int(clear.sum())
 
             clear_pixels = int(clear.sum())
 
