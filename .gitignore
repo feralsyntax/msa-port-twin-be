@@ -274,3 +274,6 @@ data/processed/marine/landsat_eligibility_inspection/
 
 # Generated Landsat preparation products
 /data/processed/marine/landsat_prepared/
+
+# Generated Landsat quarterly composite products
+/data/processed/marine/landsat_quarterly/
