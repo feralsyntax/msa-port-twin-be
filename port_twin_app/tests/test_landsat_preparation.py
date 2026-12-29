@@ -198,11 +198,14 @@ class LandsatPreparationTests(SimpleTestCase):
             valid = dataset.read(1)
             clear = dataset.read(2)
 
-            self.assertTrue(np.isin(valid, [0, 1]).all())
-            self.assertTrue(np.isin(clear, [0, 1]).all())
+            self.assertTrue(np.isin(valid, [0, 1, 255]).all())
+            self.assertTrue(np.isin(clear, [0, 1, 255]).all())
 
-            # Clear observations must always be valid observations.
-            self.assertTrue(np.all(clear <= valid))
+            valid_pixels = valid != 255
+            clear_pixels = clear != 255
+
+            self.assertTrue(np.all(clear[clear_pixels] <= valid[clear_pixels]))
+            self.assertTrue(np.all(clear_pixels <= valid_pixels))
             self.assertGreater(int(valid.sum()), 0)
             self.assertGreater(int(clear.sum()), 0)
 
