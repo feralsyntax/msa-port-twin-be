@@ -280,3 +280,7 @@ data/processed/marine/landsat_eligibility_inspection/
 
 data/external/marine/gebco_2026/
 data/processed/marine/landsat_below_threshold_prepared/
+
+data/external/marine/reference_documents/
+
+data/processed/marine/gebco_2026/
