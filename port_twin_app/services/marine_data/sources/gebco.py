@@ -1,13 +1,14 @@
 from pathlib import Path
 
 import numpy as np
+import rasterio
 import xarray as xr
 
 from .bathymetry import BathymetryDataSource, BathymetryRequest
 
 
 class GEBCOBathymetrySource(BathymetryDataSource):
-    """Reads regional bathymetry and optional TID data from GEBCO NetCDF files."""
+    """Read regional GEBCO bathymetry and optional TID from NetCDF or GeoTIFF."""
 
     def __init__(
         self,
@@ -20,15 +21,23 @@ class GEBCOBathymetrySource(BathymetryDataSource):
         self.tid_file_path = Path(tid_file_path) if tid_file_path else None
 
     def fetch(self, request: BathymetryRequest) -> xr.Dataset:
-        """Load and return GEBCO bathymetry and optional TID for a region."""
+        """Load GEBCO bathymetry and optional TID for a requested region."""
 
-        if not self.file_path.exists():
+        if not self.file_path.is_file():
             raise FileNotFoundError(f"GEBCO dataset not found: {self.file_path}")
 
-        if self.tid_file_path and not self.tid_file_path.exists():
+        if self.tid_file_path and not self.tid_file_path.is_file():
             raise FileNotFoundError(
                 f"GEBCO TID dataset not found: {self.tid_file_path}"
             )
+
+        if self.file_path.suffix.lower() in {".tif", ".tiff"}:
+            return self._fetch_geotiff(request)
+
+        return self._fetch_netcdf(request)
+
+    def _fetch_netcdf(self, request: BathymetryRequest) -> xr.Dataset:
+        """Load the existing NetCDF source format."""
 
         with xr.open_dataset(self.file_path, engine="scipy") as source:
             longitude_name = self._find_coordinate(source, ("lon", "longitude"))
@@ -47,7 +56,6 @@ class GEBCOBathymetrySource(BathymetryDataSource):
 
             dataset = dataset.sortby("longitude").sortby("latitude")
 
-            # Keep the full source grid for TID alignment validation.
             source_longitude = dataset.longitude.values.copy()
             source_latitude = dataset.latitude.values.copy()
 
@@ -110,21 +118,221 @@ class GEBCOBathymetrySource(BathymetryDataSource):
             )
 
         if self.tid_file_path:
-            tid_dataset = self._fetch_tid(
+            tid_dataset = self._fetch_tid_netcdf(
                 request=request,
                 source_longitude=source_longitude,
                 source_latitude=source_latitude,
                 expected_longitude=dataset.longitude.values,
                 expected_latitude=dataset.latitude.values,
             )
-
             dataset["tid"] = tid_dataset["tid"]
             dataset["tid"].attrs.update(tid_dataset["tid"].attrs)
             dataset.attrs["tid_source_file_path"] = str(self.tid_file_path)
 
         return dataset
 
-    def _fetch_tid(
+    def _fetch_geotiff(self, request: BathymetryRequest) -> xr.Dataset:
+        """Read a north-up EPSG:4326 elevation GeoTIFF."""
+
+        elevation, longitude, latitude, signature, tags = self._read_geotiff(
+            self.file_path,
+            "elevation",
+        )
+
+        self._validate_grid_coverage(longitude, latitude, request)
+
+        dataset = xr.Dataset(
+            data_vars={
+                "elevation_m": (
+                    ("latitude", "longitude"),
+                    elevation,
+                    {
+                        "units": "m",
+                        "source_variable": "elevation",
+                    },
+                )
+            },
+            coords={
+                "longitude": longitude,
+                "latitude": latitude,
+            },
+            attrs={
+                "provider": "GEBCO",
+                "source_dataset_id": "GEBCO",
+                "source_dataset_version": self.dataset_version,
+                "source_version": self.dataset_version,
+                "source_file_path": str(self.file_path),
+                "source_raster_driver": "GTiff",
+                "source_raster_area_or_point": tags.get("AREA_OR_POINT", "unspecified"),
+                "vertical_reference": tags.get("VERTICAL_DATUM", "Mean Sea Level"),
+                "vertical_crs": tags.get("VERTICAL_CRS", "unspecified"),
+                "elevation_positive": "up",
+                "license": tags.get(
+                    "LICENSE",
+                    "GEBCO public domain subject to its terms and disclaimer",
+                ),
+            },
+        )
+
+        dataset = dataset.sel(
+            longitude=slice(request.west, request.east),
+            latitude=slice(request.south, request.north),
+        )
+
+        self._validate_selected_grid(dataset)
+
+        if not np.isfinite(dataset.elevation_m.values).any():
+            raise ValueError(
+                "The selected GEBCO region contains no finite elevation values."
+            )
+
+        if self.tid_file_path:
+            tid, tid_longitude, tid_latitude, tid_signature, tid_tags = (
+                self._read_geotiff(self.tid_file_path, "TID")
+            )
+
+            if tid_signature != signature:
+                raise ValueError(
+                    "GEBCO TID GeoTIFF CRS, transform or dimensions "
+                    "do not match the elevation GeoTIFF."
+                )
+
+            if not (
+                np.array_equal(tid_longitude, longitude)
+                and np.array_equal(tid_latitude, latitude)
+            ):
+                raise ValueError(
+                    "GEBCO TID GeoTIFF coordinates do not match bathymetry."
+                )
+
+            tid_dataset = xr.Dataset(
+                data_vars={
+                    "tid": (
+                        ("latitude", "longitude"),
+                        tid,
+                        {"source_variable": "TID"},
+                    )
+                },
+                coords={
+                    "longitude": tid_longitude,
+                    "latitude": tid_latitude,
+                },
+            ).sel(
+                longitude=slice(request.west, request.east),
+                latitude=slice(request.south, request.north),
+            )
+
+            if not (
+                np.array_equal(
+                    tid_dataset.longitude.values,
+                    dataset.longitude.values,
+                )
+                and np.array_equal(
+                    tid_dataset.latitude.values,
+                    dataset.latitude.values,
+                )
+            ):
+                raise ValueError(
+                    "Selected GEBCO TID coordinates do not match bathymetry."
+                )
+
+            tid_values = tid_dataset.tid.values
+
+            if not np.isfinite(tid_values).all():
+                raise ValueError("GEBCO TID data contains non-finite values.")
+
+            if not np.equal(tid_values, np.floor(tid_values)).all():
+                raise ValueError("GEBCO TID classifications must be integers.")
+
+            dataset["tid"] = tid_values.astype(np.int16)
+            dataset["tid"].attrs.update(
+                {
+                    "long_name": "GEBCO Type Identifier",
+                    "source_variable": "TID",
+                    "source_raster_area_or_point": tid_tags.get(
+                        "AREA_OR_POINT", "unspecified"
+                    ),
+                }
+            )
+            dataset.attrs["tid_source_file_path"] = str(self.tid_file_path)
+
+        return dataset
+
+    @staticmethod
+    def _read_geotiff(
+        path: Path,
+        variable_name: str,
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray, tuple, dict]:
+        """Read a single-band north-up geographic GeoTIFF.
+
+        Raster rows are north-to-south. Returned arrays and coordinates are
+        flipped into ascending latitude order for consistent xarray handling.
+        Masked/nodata cells become NaN. Zero remains a valid value, especially
+        for GEBCO TID classifications.
+        """
+
+        with rasterio.open(path) as source:
+            if source.count != 1:
+                raise ValueError(
+                    f"GEBCO {variable_name} GeoTIFF must contain exactly one band."
+                )
+
+            if source.crs is None or source.crs.to_epsg() != 4326:
+                raise ValueError(f"GEBCO {variable_name} GeoTIFF must use EPSG:4326.")
+
+            transform = source.transform
+
+            if (
+                not np.isclose(transform.b, 0.0)
+                or not np.isclose(transform.d, 0.0)
+                or transform.a <= 0
+                or transform.e >= 0
+            ):
+                raise ValueError(
+                    f"GEBCO {variable_name} GeoTIFF must be north-up "
+                    "with positive longitude and negative latitude pixel sizes."
+                )
+
+            width = source.width
+            height = source.height
+
+            longitude = (
+                transform.c + (np.arange(width, dtype=np.float64) + 0.5) * transform.a
+            )
+            latitude_descending = (
+                transform.f + (np.arange(height, dtype=np.float64) + 0.5) * transform.e
+            )
+
+            values = np.ma.asarray(source.read(1, masked=True))
+            values = np.asarray(
+                np.ma.filled(values, np.nan),
+                dtype=np.float64,
+            )
+
+            tags = source.tags()
+            signature = (
+                source.crs.to_wkt(),
+                tuple(transform),
+                width,
+                height,
+            )
+
+        latitude = latitude_descending[::-1].copy()
+        values = np.flipud(values)
+
+        if (
+            not np.isfinite(longitude).all()
+            or not np.isfinite(latitude).all()
+            or np.any(np.diff(longitude) <= 0)
+            or np.any(np.diff(latitude) <= 0)
+        ):
+            raise ValueError(
+                f"GEBCO {variable_name} GeoTIFF has invalid spatial coordinates."
+            )
+
+        return values, longitude, latitude, signature, tags
+
+    def _fetch_tid_netcdf(
         self,
         request: BathymetryRequest,
         source_longitude: np.ndarray,
@@ -132,7 +340,7 @@ class GEBCOBathymetrySource(BathymetryDataSource):
         expected_longitude: np.ndarray,
         expected_latitude: np.ndarray,
     ) -> xr.Dataset:
-        """Load TID classifications and verify alignment with bathymetry."""
+        """Load NetCDF TID classifications and verify grid alignment."""
 
         with xr.open_dataset(self.tid_file_path, engine="scipy") as source:
             longitude_name = self._find_coordinate(source, ("lon", "longitude"))
@@ -174,7 +382,7 @@ class GEBCOBathymetrySource(BathymetryDataSource):
                     "Selected GEBCO TID latitudes do not match bathymetry."
                 )
 
-            tid_values = dataset["tid"].values
+            tid_values = dataset.tid.values
 
             if not np.isfinite(tid_values).all():
                 raise ValueError("GEBCO TID data contains non-finite values.")
@@ -231,8 +439,6 @@ class GEBCOBathymetrySource(BathymetryDataSource):
         dataset: xr.Dataset,
         candidates: tuple[str, ...],
     ) -> str:
-        """Find a supported one-dimensional spatial coordinate."""
-
         for name in candidates:
             if name in dataset.coords and dataset[name].ndim == 1:
                 return name
@@ -247,16 +453,13 @@ class GEBCOBathymetrySource(BathymetryDataSource):
         longitude_name: str,
         latitude_name: str,
     ) -> str:
-        """Find the elevation variable using its name and dimensions."""
-
-        candidates = ("elevation", "elev", "Band1")
         expected_dimensions = {longitude_name, latitude_name}
 
-        for name in candidates:
-            if name not in dataset.data_vars:
-                continue
-
-            if set(dataset[name].dims) == expected_dimensions:
+        for name in ("elevation", "elev", "Band1"):
+            if (
+                name in dataset.data_vars
+                and set(dataset[name].dims) == expected_dimensions
+            ):
                 return name
 
         raise ValueError(
@@ -270,8 +473,6 @@ class GEBCOBathymetrySource(BathymetryDataSource):
         longitude_name: str,
         latitude_name: str,
     ) -> str:
-        """Find the TID variable using its name and spatial dimensions."""
-
         expected_dimensions = {longitude_name, latitude_name}
 
         if (
