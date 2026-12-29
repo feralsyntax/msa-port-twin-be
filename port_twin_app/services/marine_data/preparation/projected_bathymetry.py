@@ -184,16 +184,31 @@ def build_projected_bathymetry_grid(zone_name, source_dataset=None):
 
     interpolated_elevation = -interpolated_bathymetry
 
-    # Preserve original categorical TID values using nearest water source cells.
-    interpolated_tid = griddata(
-        water_points,
-        tid.ravel()[valid_tid.ravel()].astype(np.float64),
-        target_points,
-        method="nearest",
+    # Interpolate TID from its own valid underwater source points.
+    # Bathymetry and TID may have different valid-cell masks.
+    tid_points = source_points[valid_tid.ravel()]
+    tid_values = tid.ravel()[valid_tid.ravel()].astype(np.float64)
+
+    tid_tree = cKDTree(tid_points)
+    nearest_tid_distance, nearest_tid_indices = tid_tree.query(
+        np.column_stack((target_xx.ravel(), target_yy.ravel()))
+    )
+
+    interpolated_tid = tid_values[nearest_tid_indices].reshape(target_xx.shape)
+
+    # Do not propagate TID classifications arbitrarily far from a valid
+    # underwater TID source cell. This threshold is a coverage guard, not
+    # a claim about the accuracy or resolution of the source data.
+    source_spacing_x = float(np.median(np.abs(np.diff(source_easting, axis=1))))
+    source_spacing_y = float(np.median(np.abs(np.diff(source_northing, axis=0))))
+    tid_coverage_distance = 1.5 * max(source_spacing_x, source_spacing_y)
+
+    tid_coverage = source_coverage & (
+        nearest_tid_distance.reshape(target_xx.shape) <= tid_coverage_distance
     )
 
     interpolated_tid = np.where(
-        source_coverage,
+        tid_coverage,
         interpolated_tid,
         np.nan,
     )
@@ -255,6 +270,19 @@ def build_projected_bathymetry_grid(zone_name, source_dataset=None):
                     "grid_mapping": "spatial_ref",
                 },
             ),
+            "tid_coverage": (
+                ("northing", "easting"),
+                tid_coverage,
+                {
+                    "long_name": "Within valid underwater TID source coverage",
+                    "description": (
+                        "True where bathymetry coverage exists and a valid "
+                        "underwater TID source cell is within the coverage "
+                        "distance threshold."
+                    ),
+                    "grid_mapping": "spatial_ref",
+                },
+            ),
             "spatial_ref": ((), np.int32(0), crs_attributes),
         },
         coords={
@@ -308,6 +336,7 @@ def build_projected_bathymetry_grid(zone_name, source_dataset=None):
             "source_accuracy_note": (
                 "Target grid spacing does not represent source-data accuracy."
             ),
+            "tid_coverage_distance_factor": 1.5,
         },
     )
 
@@ -368,6 +397,8 @@ def prepare_projected_bathymetry_grid(zone_name, output_dir=None):
         "vertical_datum_correction_m": None,
         "source_accuracy_claim": False,
         "output_variables": list(grid.data_vars),
+        "tid_coverage_cells": int(grid.tid_coverage.sum().item()),
+        "tid_coverage_distance_factor": grid.attrs["tid_coverage_distance_factor"],
     }
 
     provenance_path.write_text(
