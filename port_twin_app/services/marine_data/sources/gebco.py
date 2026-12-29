@@ -244,7 +244,10 @@ class GEBCOBathymetrySource(BathymetryDataSource):
             if not np.equal(tid_values, np.floor(tid_values)).all():
                 raise ValueError("GEBCO TID classifications must be integers.")
 
-            dataset["tid"] = tid_values.astype(np.int16)
+            dataset["tid"] = (
+                ("latitude", "longitude"),
+                tid_values.astype(np.int16),
+            )
             dataset["tid"].attrs.update(
                 {
                     "long_name": "GEBCO Type Identifier",
