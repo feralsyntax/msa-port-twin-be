@@ -574,9 +574,7 @@ def prepare_marine_fno_b_dataset(
         "data/raw/copernicus/mombasa_reanalysis_2020_2025_manifest.csv"
     ),
     era5_manifest_path: str | Path = ("data/raw/era5_daily_wind/download_manifest.csv"),
-    bathymetry_path: str | Path = (
-        "data/processed/marine/gebco_2026/gebco_2026_elevation.tif"
-    ),
+    bathymetry_path: str | Path = ("data/raw/gebco/gebco_2026_mombasa_extended.nc"),
     project_root: str | Path | None = None,
 ) -> MarineFNOBSplit:
     """Prepare Experiment B with Copernicus, GEBCO and preceding-day ERA5."""
