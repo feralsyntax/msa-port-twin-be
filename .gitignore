@@ -277,3 +277,6 @@ data/processed/marine/landsat_eligibility_inspection/
 
 # Generated Landsat quarterly composite products
 /data/processed/marine/landsat_quarterly/
+
+data/external/marine/gebco_2026/
+data/processed/marine/landsat_below_threshold_prepared/
