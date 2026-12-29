@@ -235,7 +235,6 @@ def _prepare_zone(scene, zone, output_dir):
 
         # Never retain reflectance outside the projected zone or where
         # the projected valid-observation mask has no support.
-        reflectance[:, ~target_valid] = REFLECTANCE_NODATA
         reflectance[:, ~target_valid_bool] = REFLECTANCE_NODATA
         reflectance[:, ~target_inside_zone] = REFLECTANCE_NODATA
 
