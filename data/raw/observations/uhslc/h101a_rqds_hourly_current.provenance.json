@@ -1,0 +1,35 @@
+{
+  "source": "University of Hawaii Sea Level Center",
+  "dataset": "Research Quality Data System (RQDS), Indian Ocean, hourly",
+  "station": "Mombasa",
+  "station_id": "101A",
+  "gloss_id": 8,
+  "version": "A",
+  "source_url": "https://uhslc.soest.hawaii.edu/data/csv/rqds/indian/hourly/h101a.csv",
+  "retrieved_at_utc": "2026-12-29T15:42:14Z",
+  "http_last_modified": "2026-11-30T06:17:14Z",
+  "http_etag": "\"6b0d14ea-5cb5ff\"",
+  "sha256": "385b62809458a0f2e729bad47444fab0f1db08d0b9dd548fc1e34c2fb91c370e",
+  "format": {
+    "columns": ["year", "month", "day", "hour", "sea_level"],
+    "delimiter": ",",
+    "header": false,
+    "timestamp_reference": "GMT",
+    "sea_level_unit": "millimetres"
+  },
+  "coverage": {
+    "first_observation": "1986-06-17T10:00:00Z",
+    "last_observation": "2024-12-31T23:00:00Z",
+    "rows": 337862,
+    "duplicate_timestamps": 0
+  },
+  "reference_level": "Station tide-staff zero; not an official chart or national datum.",
+  "quality_document": "data/external/marine/reference_documents/uhslc/qa101a.dmt",
+  "quality_document_updated": "2019-04-16",
+  "notes": [
+    "Preserved as downloaded; no transformations applied.",
+    "The quality assessment document covers the record through 2018, not the full export.",
+    "Comparison with the existing 2020-2024 CSV found 38645 exact matches and 376 observations where this export is 1 mm higher, among 39021 comparable finite observations.",
+    "The reason for the 376 one-millimetre differences remains unresolved."
+  ]
+}
