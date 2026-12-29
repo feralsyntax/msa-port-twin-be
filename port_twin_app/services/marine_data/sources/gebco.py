@@ -303,7 +303,10 @@ class GEBCOBathymetrySource(BathymetryDataSource):
                 transform.f + (np.arange(height, dtype=np.float64) + 0.5) * transform.e
             )
 
-            values = np.ma.asarray(source.read(1, masked=True))
+            values = np.ma.asarray(
+                source.read(1, masked=True),
+                dtype=np.float64,
+            )
             values = np.asarray(
                 np.ma.filled(values, np.nan),
                 dtype=np.float64,
