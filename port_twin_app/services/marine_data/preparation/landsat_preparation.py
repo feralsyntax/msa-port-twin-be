@@ -27,7 +27,7 @@ from port_twin_app.services.marine_data.preparation.landsat_quality import (
 
 TARGET_RESOLUTION_M = 30.0
 REFLECTANCE_NODATA = -9999.0
-MASK_NODATA = 0
+MASK_NODATA = 255
 
 MASK_BANDS = ("valid_observation", "clear_observation")
 
@@ -159,8 +159,8 @@ def _prepare_zone(scene, zone, output_dir):
                 f"Projected target grid contains no pixels for {zone.name}"
             )
 
-        target_valid = np.zeros((height, width), dtype=np.uint8)
-        target_clear = np.zeros((height, width), dtype=np.uint8)
+        target_valid = np.full((height, width), MASK_NODATA, dtype=np.uint8)
+        target_clear = np.full((height, width), MASK_NODATA, dtype=np.uint8)
 
         # Categorical masks must use nearest-neighbour resampling.
         reproject(
@@ -187,8 +187,14 @@ def _prepare_zone(scene, zone, output_dir):
             dst_nodata=MASK_NODATA,
         )
 
-        target_valid = (target_valid > 0) & target_inside_zone
-        target_clear = (target_clear > 0) & target_inside_zone & target_valid
+        target_valid[~target_inside_zone] = MASK_NODATA
+        target_clear[~target_inside_zone] = MASK_NODATA
+
+        # Clear observations cannot exist without valid observations.
+        invalid_clear = (target_clear == 1) & (target_valid != 1)
+        target_clear[invalid_clear] = 0
+
+        target_valid_bool = target_valid == 1
 
         # Reproject scaled reflectance separately from the categorical masks.
         reflectance = np.full(
@@ -230,6 +236,7 @@ def _prepare_zone(scene, zone, output_dir):
         # Never retain reflectance outside the projected zone or where
         # the projected valid-observation mask has no support.
         reflectance[:, ~target_valid] = REFLECTANCE_NODATA
+        reflectance[:, ~target_valid_bool] = REFLECTANCE_NODATA
         reflectance[:, ~target_inside_zone] = REFLECTANCE_NODATA
 
         scene_dir = output_dir / scene["product_id"] / zone.name
@@ -297,7 +304,7 @@ def _prepare_zone(scene, zone, output_dir):
             destination.update_tags(
                 product_id=scene["product_id"],
                 zone=zone.name,
-                mask_values="0=excluded, 1=included",
+                mask_values="0=excluded, 1=included, 255=no source observation or outside zone",
                 clear_mask_definition=(
                     "Valid observations excluding fill, cloud, cirrus, "
                     "dilated cloud, cloud shadow, snow, reflectance "
