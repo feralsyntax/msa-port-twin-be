@@ -65,7 +65,7 @@ class LandsatCompositingTests(SimpleTestCase):
         valid=None,
     ):
         scene_dir = self.input_dir / product_id / self.zone
-        scene_dir.mkdir(parents=True)
+        scene_dir.mkdir(parents=True, exist_ok=True)
 
         reflectance_path = scene_dir / "surface_reflectance.tif"
         masks_path = scene_dir / "observation_masks.tif"
