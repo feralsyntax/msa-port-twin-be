@@ -11,7 +11,13 @@
   "http_etag": "\"6b0d14ea-5cb5ff\"",
   "sha256": "385b62809458a0f2e729bad47444fab0f1db08d0b9dd548fc1e34c2fb91c370e",
   "format": {
-    "columns": ["year", "month", "day", "hour", "sea_level"],
+    "columns": [
+      "year",
+      "month",
+      "day",
+      "hour",
+      "sea_level"
+    ],
     "delimiter": ",",
     "header": false,
     "timestamp_reference": "GMT",
@@ -30,6 +36,29 @@
     "Preserved as downloaded; no transformations applied.",
     "The quality assessment document covers the record through 2018, not the full export.",
     "Comparison with the existing 2020-2024 CSV found 38645 exact matches and 376 observations where this export is 1 mm higher, among 39021 comparable finite observations.",
-    "The reason for the 376 one-millimetre differences remains unresolved."
-  ]
+    "The reason for the 376 one-millimetre differences remains unresolved.",
+    "The current CSV uses -32767 as its missing-value sentinel. This was verified against the UHSLC Research Quality NetCDF metadata and the annual DAT archive.",
+    "Compared against all 39 annual DAT files: all 263399 valid measurements match exactly. The 74463 archive missing slots within CSV coverage are represented by -32767. No measurement differences were found."
+  ],
+  "missing_values": {
+    "current_csv": {
+      "sentinel": -32767,
+      "meaning": "Missing observation",
+      "count": 74463
+    },
+    "annual_dat_archive": {
+      "sentinel": 9999,
+      "meaning": "Missing observation"
+    }
+  },
+  "archive_validation": {
+    "archive": "~/Downloads/h101a.zip",
+    "annual_files_compared": 39,
+    "valid_observations": 263399,
+    "exact_measurement_matches": 263399,
+    "measurement_mismatches": 0,
+    "current_csv_missing_sentinel_count": 74463,
+    "archive_missing_slots_before_current_csv_coverage": 4018,
+    "result": "All valid observations agree exactly."
+  }
 }
