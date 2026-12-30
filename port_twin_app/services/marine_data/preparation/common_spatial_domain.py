@@ -1,5 +1,6 @@
 """Build the common Mombasa marine spatial-domain product."""
 
+import json
 from pathlib import Path
 
 import numpy as np
@@ -10,7 +11,9 @@ from scipy.spatial import cKDTree
 from port_twin_app.services.marine_data.domains.spatial_model import (
     APPROACHES_AREA,
     COMMON_GRID,
+    FUNCTIONAL_ZONES,
     PORT_OPERATIONS_AREA,
+    derive_connected_water_mask,
     derive_gebco_masks,
 )
 from port_twin_app.services.marine_data.preparation.projected_bathymetry import (
@@ -233,6 +236,9 @@ def build_common_spatial_domain(
         bathymetry_coverage=bathymetry_coverage,
     )
 
+    connected_water = derive_connected_water_mask(masks.source_supported_water)
+    disconnected_water = masks.source_supported_water & ~connected_water
+
     dims = ("northing", "easting")
     dataset["gebco_source_tid"] = (
         dims,
@@ -311,6 +317,33 @@ def build_common_spatial_domain(
         },
     )
 
+    dataset["connected_computational_water_mask"] = (
+        dims,
+        connected_water,
+        {
+            "long_name": "Largest connected computational water component",
+            "description": (
+                "Largest four-neighbour-connected component of "
+                "source-supported preliminary water. This is the "
+                "computational water domain used by the shallow-water "
+                "solver; it is not a navigability or fairway mask."
+            ),
+        },
+    )
+
+    dataset["disconnected_source_supported_water_mask"] = (
+        dims,
+        disconnected_water,
+        {
+            "long_name": "Disconnected source-supported water cells",
+            "description": (
+                "Source-supported preliminary water cells excluded from "
+                "the largest four-neighbour-connected computational "
+                "component."
+            ),
+        },
+    )
+
     dataset["approaches_extent_mask"] = (
         dims,
         _computational_extent_mask(dataset, APPROACHES_AREA),
@@ -360,6 +393,41 @@ def build_common_spatial_domain(
             "entrance_channel_boundary_status": "not_defined",
             "kilindini_harbour_boundary_status": "not_defined",
             "zone_extent_method": "geographic_rectangle_tested_at_cell_centres",
+            "computational_water_mask_method": (
+                "largest_four_neighbour_connected_component"
+            ),
+            "computational_water_mask_source": ("source_supported_water_mask"),
+            "source_supported_water_cell_count": int(
+                masks.source_supported_water.sum()
+            ),
+            "connected_computational_water_cell_count": int(connected_water.sum()),
+            "disconnected_source_supported_water_cell_count": int(
+                disconnected_water.sum()
+            ),
+            "functional_zones": json.dumps(
+                [
+                    {
+                        "name": zone.name,
+                        "purpose": zone.purpose,
+                        "extent_status": zone.extent_status,
+                        "source_reference": zone.source_reference,
+                        "parent_zone": zone.parent_zone,
+                        "connects_zones": list(zone.connects_zones),
+                        "geographic_bounds": (
+                            {
+                                "west": zone.extent.west,
+                                "south": zone.extent.south,
+                                "east": zone.extent.east,
+                                "north": zone.extent.north,
+                            }
+                            if zone.extent is not None
+                            else None
+                        ),
+                    }
+                    for zone in FUNCTIONAL_ZONES
+                ],
+                sort_keys=True,
+            ),
         }
     )
 
