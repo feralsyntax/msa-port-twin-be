@@ -9,6 +9,7 @@ from port_twin_app.services.marine_data.domains.spatial_model import (
     KILINDINI_HARBOUR,
     PORT_OPERATIONS_AREA,
     ComputationalGrid,
+    derive_connected_water_mask,
     derive_gebco_masks,
     get_functional_zone,
     validate_functional_zones,
@@ -78,21 +79,39 @@ class FunctionalZoneTests(SimpleTestCase):
         with self.assertRaises(ValueError):
             get_functional_zone("unknown")
 
+    def test_functional_zone_relationships(self):
+        self.assertEqual(
+            ENTRANCE_CHANNEL.connects_zones,
+            ("approaches", "kilindini_harbour"),
+        )
+        self.assertEqual(
+            PORT_OPERATIONS_AREA.parent_zone,
+            "kilindini_harbour",
+        )
+        self.assertIsNone(APPROACHES_AREA.parent_zone)
+        self.assertIsNone(KILINDINI_HARBOUR.parent_zone)
+
 
 class GebcoMaskTests(SimpleTestCase):
     def test_derives_distinct_land_water_and_source_support_masks(self):
-        elevation = np.array([
-            [5.0, -12.0, -8.0],
-            [-3.0, 0.0, np.nan],
-        ])
-        tid = np.array([
-            [0, 10, 40],
-            [16, 0, 10],
-        ])
-        coverage = np.array([
-            [False, True, False],
-            [False, False, True],
-        ])
+        elevation = np.array(
+            [
+                [5.0, -12.0, -8.0],
+                [-3.0, 0.0, np.nan],
+            ]
+        )
+        tid = np.array(
+            [
+                [0, 10, 40],
+                [16, 0, 10],
+            ]
+        )
+        coverage = np.array(
+            [
+                [False, True, False],
+                [False, False, True],
+            ]
+        )
 
         masks = derive_gebco_masks(elevation, tid, coverage)
 
@@ -120,3 +139,36 @@ class GebcoMaskTests(SimpleTestCase):
                 np.zeros((2, 2)),
                 np.zeros((3, 3), dtype=bool),
             )
+
+
+class ConnectedWaterMaskTests(SimpleTestCase):
+    def test_retains_largest_four_neighbour_component(self):
+        water = np.zeros((8, 8), dtype=bool)
+
+        water[1:5, 1:5] = True  # 16-cell component
+        water[6, 6] = True  # Single-cell component
+        water[0, 7] = True
+        water[1, 7] = True  # Two-cell component
+
+        result = derive_connected_water_mask(water)
+
+        self.assertEqual(int(result.sum()), 16)
+        self.assertTrue(np.all(result[1:5, 1:5]))
+        self.assertFalse(result[6, 6])
+        self.assertFalse(result[0, 7])
+        self.assertFalse(result[1, 7])
+
+    def test_diagonal_cells_are_not_connected(self):
+        water = np.eye(3, dtype=bool)
+
+        result = derive_connected_water_mask(water)
+
+        self.assertEqual(int(result.sum()), 1)
+
+    def test_rejects_non_two_dimensional_mask(self):
+        with self.assertRaises(ValueError):
+            derive_connected_water_mask(np.ones(5, dtype=bool))
+
+    def test_rejects_empty_water_mask(self):
+        with self.assertRaises(ValueError):
+            derive_connected_water_mask(np.zeros((3, 3), dtype=bool))
