@@ -14,9 +14,8 @@ import numpy as np
 
 from port_twin_app.services.marine_data.domains.mombasa_channel import (
     APPROACHES,
-    GEOGRAPHIC_CRS,
-    PORT_OPERATIONS,
     PROJECTED_CRS,
+    PORT_OPERATIONS,
     GeographicBounds,
 )
 
@@ -38,13 +37,10 @@ class ComputationalGrid:
     def __post_init__(self):
         if self.resolution_m <= 0:
             raise ValueError("Grid resolution must be positive.")
-
         if self.easting_count < 2 or self.northing_count < 2:
             raise ValueError("Grid dimensions must each contain at least two cells.")
-
         if self.easting_first >= self.easting_last:
             raise ValueError("Easting coordinates must increase.")
-
         if self.northing_first >= self.northing_last:
             raise ValueError("Northing coordinates must increase.")
 
@@ -57,29 +53,25 @@ class ComputationalGrid:
 
         if not isfinite(expected_east) or not isfinite(expected_north):
             raise ValueError("Grid coordinates must be finite.")
-
         if not np.isclose(expected_east, self.easting_last):
             raise ValueError("Easting extent does not match resolution and count.")
-
         if not np.isclose(expected_north, self.northing_last):
             raise ValueError("Northing extent does not match resolution and count.")
 
     @property
-    def width(self) -> int:
+    def width(self):
         return self.easting_count
 
     @property
-    def height(self) -> int:
+    def height(self):
         return self.northing_count
 
     @property
-    def shape(self) -> tuple[int, int]:
-        """Return array shape in (northing, easting) order."""
+    def shape(self):
         return self.height, self.width
 
     @property
-    def cell_edge_bounds(self) -> tuple[float, float, float, float]:
-        """Return left, bottom, right, top outer cell edges in metres."""
+    def cell_edge_bounds(self):
         half_cell = self.resolution_m / 2
         return (
             self.easting_first - half_cell,
@@ -103,11 +95,7 @@ COMMON_GRID = ComputationalGrid(
 
 @dataclass(frozen=True)
 class FunctionalZone:
-    """Functional area within the Mombasa marine computational domain.
-
-    extent is an existing rectangular computational extent only. It must not
-    be interpreted as a polygon or a navigational boundary.
-    """
+    """Functional area; an extent is not necessarily a navigational boundary."""
 
     name: str
     purpose: str
@@ -121,16 +109,10 @@ class FunctionalZone:
             "boundary_not_defined",
         }:
             raise ValueError(f"Unsupported extent status: {self.extent_status}")
-
         if self.extent_status == "boundary_not_defined" and self.extent is not None:
-            raise ValueError(
-                "A zone without a defined boundary must not have an extent."
-            )
-
+            raise ValueError("A zone without a defined boundary must not have an extent.")
         if self.extent_status == "computational_extent_only" and self.extent is None:
-            raise ValueError(
-                "A computational extent must provide geographic bounds."
-            )
+            raise ValueError("A computational extent must provide geographic bounds.")
 
 
 APPROACHES_AREA = FunctionalZone(
@@ -171,90 +153,82 @@ FUNCTIONAL_ZONES = (
     KILINDINI_HARBOUR,
     PORT_OPERATIONS_AREA,
 )
-
-FUNCTIONAL_ZONES_BY_NAME = {
-    zone.name: zone for zone in FUNCTIONAL_ZONES
-}
+FUNCTIONAL_ZONES_BY_NAME = {zone.name: zone for zone in FUNCTIONAL_ZONES}
 
 
-def get_functional_zone(name: str) -> FunctionalZone:
-    """Return a functional zone by name."""
+def get_functional_zone(name):
     try:
         return FUNCTIONAL_ZONES_BY_NAME[name]
     except KeyError:
         raise ValueError(f"Unknown Mombasa functional zone: {name}") from None
 
 
-def validate_functional_zones() -> None:
-    """Validate functional-zone registry without implying boundary completeness."""
+def validate_functional_zones():
     names = [zone.name for zone in FUNCTIONAL_ZONES]
-
-    if len(names) != len(set(names)):
-        raise ValueError("Functional-zone names must be unique.")
-
     required = {
         "approaches",
         "entrance_channel",
         "kilindini_harbour",
         "port_operations",
     }
-
-    if set(names) != required:
+    if len(names) != len(set(names)) or set(names) != required:
         raise ValueError("Functional-zone registry does not match required zones.")
 
 
 @dataclass(frozen=True)
 class GebcoMasks:
-    """Distinct preliminary masks derived from GEBCO elevation and TID."""
-
     land: np.ndarray
     water: np.ndarray
     unclassified: np.ndarray
+    source_classification_coverage: np.ndarray
     source_supported_water: np.ndarray
 
 
 def derive_gebco_masks(
-    elevation_m: np.ndarray,
-    tid: np.ndarray,
-    source_coverage: np.ndarray,
-) -> GebcoMasks:
-    """Derive preliminary land/water and source-support masks.
+    elevation_m,
+    tid,
+    classification_coverage,
+    bathymetry_coverage,
+):
+    """Derive preliminary land/water masks from original GEBCO classifications.
 
-    Water is provisionally identified by non-land TID and negative elevation.
-    This is not a shoreline, navigability, or fairway determination.
+    Land is TID 0. Preliminary water is non-zero TID with negative elevation.
+    Cells without a valid nearby source classification, or with ambiguous
+    elevation/TID combinations, remain unclassified.
 
-    source_coverage is retained as a separate constraint. TID values are
-    provenance classifications, not confidence scores.
+    Bathymetry coverage is an independent constraint and is not inferred from
+    the availability of source classifications.
     """
     elevation = np.asarray(elevation_m)
     tid_values = np.asarray(tid)
-    coverage = np.asarray(source_coverage, dtype=bool)
+    classification = np.asarray(classification_coverage, dtype=bool)
+    bathymetry = np.asarray(bathymetry_coverage, dtype=bool)
 
-    if elevation.shape != tid_values.shape or elevation.shape != coverage.shape:
-        raise ValueError(
-            "Elevation, TID, and source coverage arrays must have equal shapes."
-        )
+    shapes = {
+        elevation.shape,
+        tid_values.shape,
+        classification.shape,
+        bathymetry.shape,
+    }
+    if len(shapes) != 1:
+        raise ValueError("GEBCO arrays and coverage masks must have equal shapes.")
 
-    finite_elevation = np.isfinite(elevation)
-    finite_tid = np.isfinite(tid_values)
-
-    land = finite_tid & (tid_values == 0)
-
+    finite = np.isfinite(elevation) & np.isfinite(tid_values)
+    land = classification & finite & (tid_values == 0)
     water = (
-        finite_elevation
-        & finite_tid
+        classification
+        & finite
         & (tid_values != 0)
         & (elevation < 0)
     )
-
     unclassified = ~(land | water)
-    source_supported_water = water & coverage
 
     return GebcoMasks(
         land=land,
         water=water,
         unclassified=unclassified,
-        source_supported_water=source_supported_water,
+        source_classification_coverage=classification,
+        source_supported_water=water & bathymetry,
     )
 
 
