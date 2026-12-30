@@ -285,4 +285,4 @@ data/external/marine/reference_documents/
 
 data/processed/marine/gebco_2026/
 
-data/processed/marine/assembled/
+data/processed/marine/assembled/*.nc
