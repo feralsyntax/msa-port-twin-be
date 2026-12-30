@@ -148,7 +148,12 @@ def _validate_projected_grid(dataset):
             f"Projected bathymetry is missing variables: {sorted(missing)}"
         )
 
-    for variable in ("elevation_m", "tid", "source_coverage"):
+    for variable in (
+        "elevation_m",
+        "bathymetry_m",
+        "tid",
+        "source_coverage",
+    ):
         if dataset[variable].dims != ("northing", "easting"):
             raise ValueError(f"{variable} must use northing/easting dimensions.")
 
