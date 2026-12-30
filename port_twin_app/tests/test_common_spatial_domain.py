@@ -203,3 +203,47 @@ class CommonSpatialDomainTests(SimpleTestCase):
 
         with self.assertRaises(ValueError):
             build_common_spatial_domain(source)
+
+    def test_adds_connected_and_disconnected_computational_water_masks(self):
+        dataset = build_common_spatial_domain(synthetic_projected_source())
+
+        connected = dataset.connected_computational_water_mask.values
+        supported = dataset.source_supported_water_mask.values
+        disconnected = dataset.disconnected_source_supported_water_mask.values
+
+        np.testing.assert_array_equal(
+            connected | disconnected,
+            supported,
+        )
+        self.assertFalse(np.any(connected & disconnected))
+
+    def test_records_functional_zone_metadata(self):
+        import json
+
+        dataset = build_common_spatial_domain(synthetic_projected_source())
+        zones = {
+            zone["name"]: zone for zone in json.loads(dataset.attrs["functional_zones"])
+        }
+
+        self.assertEqual(len(zones), 4)
+        self.assertEqual(
+            zones["entrance_channel"]["extent_status"],
+            "boundary_not_defined",
+        )
+        self.assertIsNone(zones["entrance_channel"]["geographic_bounds"])
+        self.assertEqual(
+            zones["port_operations"]["parent_zone"],
+            "kilindini_harbour",
+        )
+
+    def test_records_computational_water_mask_method_and_counts(self):
+        dataset = build_common_spatial_domain(synthetic_projected_source())
+
+        self.assertEqual(
+            dataset.attrs["computational_water_mask_method"],
+            "largest_four_neighbour_connected_component",
+        )
+        self.assertEqual(
+            dataset.attrs["connected_computational_water_cell_count"],
+            int(dataset.connected_computational_water_mask.sum()),
+        )
