@@ -1,4 +1,4 @@
-# BE78: Landsat Scene Quality Assessment
+# BE77: Landsat Scene Quality Assessment
 
 ## 1. Purpose
 
