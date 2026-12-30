@@ -14,8 +14,8 @@ import numpy as np
 
 from port_twin_app.services.marine_data.domains.mombasa_channel import (
     APPROACHES,
-    PROJECTED_CRS,
     PORT_OPERATIONS,
+    PROJECTED_CRS,
     GeographicBounds,
 )
 
@@ -110,7 +110,9 @@ class FunctionalZone:
         }:
             raise ValueError(f"Unsupported extent status: {self.extent_status}")
         if self.extent_status == "boundary_not_defined" and self.extent is not None:
-            raise ValueError("A zone without a defined boundary must not have an extent.")
+            raise ValueError(
+                "A zone without a defined boundary must not have an extent."
+            )
         if self.extent_status == "computational_extent_only" and self.extent is None:
             raise ValueError("A computational extent must provide geographic bounds.")
 
@@ -188,7 +190,7 @@ def derive_gebco_masks(
     elevation_m,
     tid,
     classification_coverage,
-    bathymetry_coverage,
+    bathymetry_coverage=None,
 ):
     """Derive preliminary land/water masks from original GEBCO classifications.
 
@@ -196,13 +198,18 @@ def derive_gebco_masks(
     Cells without a valid nearby source classification, or with ambiguous
     elevation/TID combinations, remain unclassified.
 
-    Bathymetry coverage is an independent constraint and is not inferred from
-    the availability of source classifications.
+    bathymetry_coverage is independent of classification coverage. When
+    omitted, classification coverage is also used as bathymetry coverage
+    for compatibility with the original three-argument API.
     """
     elevation = np.asarray(elevation_m)
     tid_values = np.asarray(tid)
     classification = np.asarray(classification_coverage, dtype=bool)
-    bathymetry = np.asarray(bathymetry_coverage, dtype=bool)
+
+    if bathymetry_coverage is None:
+        bathymetry = classification
+    else:
+        bathymetry = np.asarray(bathymetry_coverage, dtype=bool)
 
     shapes = {
         elevation.shape,
@@ -215,12 +222,7 @@ def derive_gebco_masks(
 
     finite = np.isfinite(elevation) & np.isfinite(tid_values)
     land = classification & finite & (tid_values == 0)
-    water = (
-        classification
-        & finite
-        & (tid_values != 0)
-        & (elevation < 0)
-    )
+    water = classification & finite & (tid_values != 0) & (elevation < 0)
     unclassified = ~(land | water)
 
     return GebcoMasks(
