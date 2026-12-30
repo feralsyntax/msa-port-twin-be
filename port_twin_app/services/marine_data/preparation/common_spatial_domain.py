@@ -18,13 +18,9 @@ from port_twin_app.services.marine_data.preparation.projected_bathymetry import 
     SOURCE_FILES,
 )
 
-PROJECTED_SOURCE_PATH = (
-    PROJECTED_OUTPUT_DIR / "approaches_gebco_2026_utm37s_250m.nc"
-)
+PROJECTED_SOURCE_PATH = PROJECTED_OUTPUT_DIR / "approaches_gebco_2026_utm37s_250m.nc"
 CLASSIFICATION_SOURCE_PATH = SOURCE_FILES["approaches"]
-OUTPUT_PATH = (
-    PROJECTED_OUTPUT_DIR / "mombasa_common_spatial_domain_utm37s_250m.nc"
-)
+OUTPUT_PATH = PROJECTED_OUTPUT_DIR / "mombasa_common_spatial_domain_utm37s_250m.nc"
 
 
 def _grid_coordinates():
@@ -46,9 +42,7 @@ def _computational_extent_mask(dataset, zone):
         dataset.easting.values,
         dataset.northing.values,
     )
-    transformer = Transformer.from_crs(
-        COMMON_GRID.crs, "EPSG:4326", always_xy=True
-    )
+    transformer = Transformer.from_crs(COMMON_GRID.crs, "EPSG:4326", always_xy=True)
     longitude, latitude = transformer.transform(east, north)
     bounds = zone.extent
 
@@ -75,15 +69,15 @@ def _resample_source_classification(source):
         )
 
     if "longitude" not in source.coords or "latitude" not in source.coords:
-        raise ValueError("Original GEBCO source must have latitude/longitude coordinates.")
+        raise ValueError(
+            "Original GEBCO source must have latitude/longitude coordinates."
+        )
 
     longitude, latitude = np.meshgrid(
         source.longitude.values,
         source.latitude.values,
     )
-    transformer = Transformer.from_crs(
-        "EPSG:4326", COMMON_GRID.crs, always_xy=True
-    )
+    transformer = Transformer.from_crs("EPSG:4326", COMMON_GRID.crs, always_xy=True)
     source_east, source_north = transformer.transform(longitude, latitude)
 
     source_tid = np.asarray(source.tid.values)
@@ -111,22 +105,16 @@ def _resample_source_classification(source):
     spacing_y = float(np.nanmedian(dy[np.isfinite(dy) & (dy > 0)]))
     distance_limit = 1.5 * max(spacing_x, spacing_y)
 
-    source_points = np.column_stack(
-        (source_east[valid], source_north[valid])
-    )
+    source_points = np.column_stack((source_east[valid], source_north[valid]))
     tree = cKDTree(source_points)
 
     target_east, target_north = _grid_coordinates()
-    target_points = np.column_stack(
-        (target_east.ravel(), target_north.ravel())
-    )
+    target_points = np.column_stack((target_east.ravel(), target_north.ravel()))
     distances, indices = tree.query(target_points)
 
     covered = distances <= distance_limit
     output_tid = np.full(target_points.shape[0], np.nan, dtype=np.float32)
-    output_elevation = np.full(
-        target_points.shape[0], np.nan, dtype=np.float32
-    )
+    output_elevation = np.full(target_points.shape[0], np.nan, dtype=np.float32)
 
     valid_tid = source_tid[valid]
     valid_elevation = source_elevation[valid]
@@ -159,9 +147,7 @@ def _validate_projected_grid(dataset):
 
     for variable in ("elevation_m", "tid", "source_coverage"):
         if dataset[variable].dims != ("northing", "easting"):
-            raise ValueError(
-                f"{variable} must use northing/easting dimensions."
-            )
+            raise ValueError(f"{variable} must use northing/easting dimensions.")
 
     if dataset.attrs.get("projected_crs") != COMMON_GRID.crs:
         raise ValueError("Source dataset does not use the common grid CRS.")
@@ -212,9 +198,7 @@ def build_common_spatial_domain(
             # original geographic GEBCO source below.
             tid = np.asarray(dataset.tid.values)
             elevation = np.asarray(dataset.elevation_m.values)
-            classification_coverage = (
-                np.isfinite(tid) & np.isfinite(elevation)
-            )
+            classification_coverage = np.isfinite(tid) & np.isfinite(elevation)
             spacing_x = spacing_y = distance_limit = np.nan
         else:
             if not CLASSIFICATION_SOURCE_PATH.is_file():
@@ -241,9 +225,7 @@ def build_common_spatial_domain(
             distance_limit,
         ) = _resample_source_classification(classification_dataset)
 
-    bathymetry_coverage = np.asarray(
-        dataset.source_coverage.values, dtype=bool
-    )
+    bathymetry_coverage = np.asarray(dataset.source_coverage.values, dtype=bool)
     masks = derive_gebco_masks(
         elevation_m=elevation,
         tid=tid,
@@ -361,7 +343,10 @@ def build_common_spatial_domain(
             "grid_height": COMMON_GRID.height,
             "grid_alignment_origin_m": COMMON_GRID.alignment_origin_m,
             "grid_cell_edge_bounds_m": str(COMMON_GRID.cell_edge_bounds),
-            "classification_resampling": "nearest_neighbour_from_original_gebco_geographic_grid",
+            "classification_resampling_method": "nearest_neighbour",
+            "classification_resampling": (
+                "nearest_neighbour_from_original_gebco_geographic_grid"
+            ),
             "classification_source": str(CLASSIFICATION_SOURCE_PATH),
             "classification_median_spacing_x_m": float(spacing_x),
             "classification_median_spacing_y_m": float(spacing_y),
