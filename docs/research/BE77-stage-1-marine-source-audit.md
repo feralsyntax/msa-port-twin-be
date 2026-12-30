@@ -41,7 +41,8 @@ The principal findings are:
 4. **Landsat has a substantial existing scene collection and documented pixel-quality assessment.** The final inventory contains 75 assessed scenes: 54 meeting the provisional clear-coverage threshold in both configured domains and 21 below it. Spatial overlap with GEBCO optical-source cells is strong, but overlap and clear observations do not establish bathymetric validity.
 5. **KMFRI provides relevant local methodological precedent.** Its 2018 study used Landsat 8 and BA666 chart information for satellite-derived bathymetry in Mombasa. Its reported performance must not be transferred to the project's own imagery without independent validation.
 6. **Vertical datum compatibility remains unresolved.** The existing Copernicus, GEBCO and local tide-gauge reference systems cannot yet be combined into a verified, consistent harbour water-level and seabed-depth reference.
-7. **Authoritative harbour soundings are not currently evidenced in the inspected repository.** References to BA616 and BA666 exist, but chart files and chart-derived sounding datasets were not found.
+7. **JICA provides historical port-planning context, not authoritative channel geometry or current bathymetry.** Its 2015 master plan illustrates the entrance channel, inner harbour and proposed facility layouts, but the inspected development-plan figures are not georeferenced hydrographic surveys.
+8. **Authoritative harbour soundings are not currently evidenced in the inspected repository.** References to BA616 and BA666 exist, but chart files and chart-derived sounding datasets were not found.
 
 **Overall conclusion:** Stage 1 has established the available source inventory and its principal strengths, limitations and gaps. The evidence supports regional context, historical tidal characterisation and exploratory research. It does not establish a validated, high-resolution bathymetric or hydrodynamic representation of Mombasa Port.
 
@@ -57,6 +58,7 @@ The principal findings are:
 | GEBCO 2026 | Gridded global bathymetry and TID | Static release | Regional elevation and source context |
 | Landsat Collection 2 Level-2 | Satellite surface reflectance and QA | Multiple acquisition dates | Optical observations and potential SDB research |
 | KMFRI 2018 study | Published research | Study imagery acquired 10 April 2015 | Local SDB methodology and historical reference |
+| JICA Mombasa Port Master Plan (2015) | Historical port-planning study and development-plan figures | Planning horizons through 2035 | Qualitative harbour layout and historical channel-planning context |
 | Shallow-water solver outputs | Synthetic model-generated fields | Scenario-dependent | Physics-based synthetic experimentation |
 
 These sources are not interchangeable. In particular, model-generated fields are not independent observations, satellite reflectance is not measured bathymetry, and a global bathymetric grid is not equivalent to a recent hydrographic survey.
@@ -418,7 +420,41 @@ This inconsistency remains unresolved. The horizontal CRS and the vertical refer
 
 No vertical correction or datum transformation was applied during Stage 1.
 
-### 6.7 Assessment
+### 6.7 Projected bathymetry grids and spatial coverage
+
+The repository contains projected GEBCO-derived grids prepared for the approaches and port-operations domains:
+
+| Prepared grid | Target spacing | Grid dimensions | Target cells | Cells with source coverage | Coverage |
+|---|---:|---:|---:|---:|---:|
+| Approaches | 250 m | 199 × 131 | 26,069 | 15,562 | 59.7% |
+| Port operations | 100 m | 74 × 130 | 9,620 | 3,356 | 34.9% |
+
+The projected grids use UTM Zone 37S / EPSG:32737. Their target spacing is a preparation-grid parameter, not the resolution of the original GEBCO observations. The underlying GEBCO source remains approximately 460–463 m at Mombasa.
+
+The approaches grid contains source-covered TID cells classified as:
+- TID 10: 2,330 cells.
+- TID 14: 631 cells.
+- TID 16: 1,275 cells.
+- TID 40: 10,377 cells.
+- TID 44: 949 cells.
+
+The port-operations grid contains:
+- TID 10: 14 cells.
+- TID 16: 926 cells.
+- TID 40: 1,698 cells.
+- TID 44: 718 cells.
+
+These are counts on the prepared target grids, not independent source soundings. The approaches grid's TID 14 cells do not contradict the absence of TID 14 in the smaller BA666 chart-window assessment; the spatial extents differ.
+
+The preparation workflow linearly interpolates elevation, uses nearest-neighbour assignment for TID, and does not extrapolate beyond source coverage. A source-coverage mask records where values are supported by the source grid. Resampling does not recover sub-grid bathymetric detail absent from GEBCO.
+
+The shallow-water domain preparation uses source coverage, finite positive-down depth and a largest four-neighbour connected-component selection to construct a computational water domain. This connected component is not a surveyed shoreline, navigable-channel polygon, berth boundary or validated channel mask.
+
+No vertical correction is applied during this preparation. The source vertical-reference metadata is retained, including the unresolved EPSG:5831 inconsistency described above.
+
+**Stage 1 finding:** The projected grids provide partial, source-traceable regional bathymetric coverage for the configured domains. Their 100 m and 250 m target spacing must not be represented as equivalent source resolution or as evidence of channel-scale bathymetric accuracy.
+
+### 6.8 Assessment
 
 **Strengths**
 - Broad regional bathymetric coverage.
@@ -611,7 +647,59 @@ The study's chart reference does not mean the corresponding BA666 chart file or 
 
 ---
 
-## 9. Synthetic shallow-water products
+## 9. JICA Mombasa Port Master Plan and historical channel-planning context
+
+### 9.1 Source
+
+The inspected document is:
+
+`data/external/marine/reference_documents/jica/mombasa_port_master_plan_2015.pdf`
+
+The relevant development-plan figures appear on the report's printed pages 29–36 (physical PDF pages 39–46). They include spatial-utilisation alternatives and successive facility-development plans extending through the 2030s.
+
+### 9.2 Harbour and channel context
+
+The report's narrative describes the Mombasa entrance channel's S-bend between Ras Serani and Ras Mzime. It reports:
+- An inside bend radius of approximately 1,000 m.
+- A restricted width of approximately 300 m at Florida Gap.
+- A proposal to deepen the main channel to 16 m to accommodate larger vessels.
+
+The report also describes an earlier dredging project to approximately -15.0 m Chart Datum as far as the new container terminal, with the stated objective of accommodating vessels up to 4,500 TEU. Its project history records the first phase of entrance-channel improvement works, including the navigational channel, turning basin and proposed berths 20–23, as commencing in February 2011 and completing in April 2012.
+
+The report discusses further widening of entrance-channel bends for larger 6,000–6,500 TEU vessels as a recommendation requiring additional simulations. This must not be interpreted as evidence that the widening was subsequently implemented.
+
+The inspected development-plan figures show the entrance channel, inner harbour and proposed facility layouts under different planning scenarios and years. They are useful qualitative spatial context for interpreting the report's planning narrative.
+
+### 9.3 Interpretation and limitations
+
+The figures are port-development plans, not standalone hydrographic charts or bathymetric surveys. The chart-style background has not been independently identified, georeferenced or validated for this project.
+
+The figures do not provide a verified digital channel polygon, current channel boundaries, independently usable soundings, a validated bathymetric surface or evidence of present-day dredging status.
+
+The historical planning dimensions and dredging statements are reported as JICA document evidence. They must not be treated as current surveyed conditions without independent confirmation.
+
+Some dimensions appearing elsewhere in the report, including an access-channel length of 4,460 m, width of 230 m and depth references of -15.5 m or -13.5 m Chart Datum, concern the proposed Mbegani-Bagamoyo port in Tanzania. They are not Mombasa channel dimensions and are excluded from the Mombasa assessment.
+
+### 9.4 Assessment
+
+**Strengths**
+- Provides historical planning context for the Mombasa entrance channel and inner harbour.
+- Describes the S-bend, Florida Gap and historical channel-improvement planning.
+- Illustrates the relationship between the channel, harbour and planned port facilities.
+- Helps distinguish historical completed works from proposed development scenarios.
+
+**Limitations**
+- Not a current hydrographic survey or authoritative chart dataset.
+- No verified georeferenced channel geometry was extracted.
+- The chart-style figure background has not been independently validated.
+- Proposed dimensions and future development scenarios do not establish present-day conditions.
+- Does not resolve bathymetric accuracy, source coverage or vertical-datum compatibility.
+
+**Stage 1 finding:** JICA is a useful historical planning and qualitative spatial-context source. It does not close the project's harbour bathymetric reference-data gap.
+
+---
+
+## 10. Synthetic shallow-water products
 
 The repository contains synthetic shallow-water scenario products under:
 
@@ -635,7 +723,7 @@ The offshore inference dataset and existing prepared Mombasa training metadata a
 
 ---
 
-## 10. Coordinate systems, spatial resolution and vertical references
+## 11. Coordinate systems, spatial resolution and vertical references
 
 ### 10.1 Horizontal references
 
@@ -676,7 +764,7 @@ Consequently, the datasets must not be combined vertically using an assumed or a
 
 ---
 
-## 11. Outstanding data gaps and unresolved issues
+## 12. Outstanding data gaps and unresolved issues
 
 The following gaps remain after Stage 1.
 
@@ -686,7 +774,7 @@ No BA616 or BA666 chart files or chart-derived sounding datasets were found in t
 
 The project currently lacks verified evidence of a high-resolution, authoritative harbour sounding dataset suitable for independent channel-scale bathymetric validation.
 
-The BA666 geographic window used in the audit is not a substitute for the chart itself.
+The BA666 geographic window used in the audit is not a substitute for the chart itself. The JICA 2015 master plan supplies historical channel-planning descriptions and development-plan illustrations, but it does not provide a validated georeferenced channel polygon or usable current hydrographic soundings.
 
 ### 11.2 Vertical datum transformation
 
@@ -705,7 +793,7 @@ The EPSG:5831 GEBCO metadata inconsistency also requires resolution before treat
 
 There is no established independent project-specific bathymetric validation dataset for the current Landsat collection.
 
-GEBCO TID16 optical cells and Landsat overlap provide a promising area for further investigation, but they do not constitute validated depth labels.
+GEBCO TID16 optical cells and Landsat overlap provide a promising area for further investigation, but they do not constitute validated depth labels. The projected approaches and port-operations grids have partial source coverage (59.7% and 34.9%, respectively); their finer target spacing does not improve the intrinsic resolution of the approximately 460 m GEBCO source. The connected-component water-domain selection is computational, not a validated navigable-channel boundary.
 
 ### 11.4 Optical water discrimination
 
@@ -729,7 +817,7 @@ The 376 one-millimetre differences between the current UHSLC export and the olde
 
 ---
 
-## 12. Consolidated source assessment
+## 13. Consolidated source assessment
 
 | Source | Stage 1 conclusion | Main limitation |
 |---|---|---|
@@ -739,11 +827,12 @@ The 376 one-millimetre differences between the current UHSLC export and the olde
 | GEBCO 2026 | Regional bathymetric context | Coarse grid and mixed source provenance |
 | Landsat Level-2 | Quality-characterised optical observations | No established bathymetric ground truth |
 | KMFRI study | Local methodological precedent | Results do not transfer automatically |
+| JICA 2015 master plan | Historical channel-planning and port-layout context | Development plans are not current channel geometry or hydrographic surveys |
 | Shallow-water scenarios | Synthetic physics-based fields | Not independent observations |
 
 ### Overall interpretation
 
-The sources provide complementary information but do not yet form a vertically consistent, independently validated, harbour-scale observation dataset.
+The sources provide complementary information but do not yet form a vertically consistent, independently validated, harbour-scale observation dataset. JICA adds historical planning context for the entrance channel and inner harbour, while the projected GEBCO grids provide only partial resampled coverage and do not establish navigable-channel geometry or harbour-scale bathymetric accuracy.
 
 The most important distinction is between:
 - **Observed data:** local tide-gauge measurements and satellite observations.
@@ -755,7 +844,7 @@ Their different roles and limitations must be retained in all later modelling an
 
 ---
 
-## 13. Stage 1 completion decision
+## 14. Stage 1 completion decision
 
 The original Stage 1 objective was to audit and characterise the downloaded data, not to develop a bathymetric retrieval method or construct a training dataset.
 
@@ -766,7 +855,9 @@ The following work is complete:
 - KMFRI local SDB study and its methodology, chart reference and reported limitations.
 - Landsat source inventory, pixel-quality assessment, scene-selection status and spatial coverage.
 - GEBCO grid dimensions, geographic coverage, resolution, elevation characteristics and TID source classifications.
+- Projected GEBCO-derived approaches and port-operations grid coverage, interpolation behaviour, source-coverage masks and computational water-domain limitations.
 - Supplementary spatial overlap assessment between GEBCO TID16 cells and the existing Landsat scene collection.
+- JICA historical channel-planning narrative and development-plan figure inspection, including the distinction between historical works and proposed development.
 - Identification of major source compatibility issues and outstanding data gaps.
 
 The following activities are explicitly outside the completed Stage 1 scope:
@@ -780,13 +871,13 @@ The following activities are explicitly outside the completed Stage 1 scope:
 
 **Stage 1 decision: COMPLETE.**
 
-The remaining gaps are recorded as findings for subsequent work. They do not require repeating the Stage 1 inventory and characterisation exercise.
+The remaining gaps are recorded as findings for subsequent work. They include the absence of verified current harbour soundings and channel geometry, unresolved vertical-datum transformations, partial GEBCO source coverage, and the untested suitability of Landsat observations for bathymetric retrieval. The JICA planning figures do not remove these gaps. They do not require repeating the Stage 1 inventory and characterisation exercise.
 
 Stage 2 should begin with a separate scope and should explicitly address the scientific suitability of the available sources, optical water discrimination, bathymetric reference availability, datum compatibility and training-data construction.
 
 ---
 
-## 14. References and supporting project evidence
+## 15. References and supporting project evidence
 
 ### Project evidence
 
@@ -798,6 +889,12 @@ Stage 2 should begin with a separate scope and should explicitly address the sci
 6. `data/processed/marine/landsat_quality/provenance.json` — Landsat quality assessment provenance.
 7. `data/processed/marine/bathymetry/` — prepared GEBCO bathymetry provenance.
 8. `data/processed/marine/shallow_water/` — synthetic shallow-water scenario provenance.
+9. `data/processed/marine/bathymetry/approaches_gebco_2026_utm37s_250m.nc` — projected approaches bathymetry grid and source-coverage information.
+10. `data/processed/marine/bathymetry/port_operations_gebco_2026_utm37s_100m.nc` — projected port-operations bathymetry grid and source-coverage information.
+11. `port_twin_app/services/marine_data/preparation/projected_bathymetry.py` — projected bathymetry interpolation, TID assignment and source-coverage handling.
+12. `port_twin_app/services/marine_data/shallow_water/domain.py` — computational shallow-water domain construction and connected-component selection.
+13. `port_twin_app/tests/test_projected_bathymetry.py` and `port_twin_app/tests/test_shallow_water_domain.py` — projected bathymetry and computational-domain behaviour tests.
+14. `data/external/marine/reference_documents/jica/mombasa_port_master_plan_2015.pdf` — historical Mombasa port-planning narrative and development-plan figures.
 
 ### External references
 
