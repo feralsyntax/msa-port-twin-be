@@ -192,23 +192,19 @@ def derive_gebco_masks(
     classification_coverage,
     bathymetry_coverage=None,
 ):
-    """Derive preliminary land/water masks from original GEBCO classifications.
-
-    Land is TID 0. Preliminary water is non-zero TID with negative elevation.
-    Cells without a valid nearby source classification, or with ambiguous
-    elevation/TID combinations, remain unclassified.
-
-    bathymetry_coverage is independent of classification coverage. When
-    omitted, classification coverage is also used as bathymetry coverage
-    for compatibility with the original three-argument API.
-    """
+    """Derive preliminary GEBCO land/water and independent support masks."""
     elevation = np.asarray(elevation_m)
     tid_values = np.asarray(tid)
-    classification = np.asarray(classification_coverage, dtype=bool)
+    supplied_coverage = np.asarray(classification_coverage, dtype=bool)
 
     if bathymetry_coverage is None:
-        bathymetry = classification
+        # Backward compatibility: the original third argument represented
+        # bathymetry source coverage, not classification coverage.
+        finite = np.isfinite(elevation) & np.isfinite(tid_values)
+        classification = finite
+        bathymetry = supplied_coverage
     else:
+        classification = supplied_coverage
         bathymetry = np.asarray(bathymetry_coverage, dtype=bool)
 
     shapes = {
@@ -221,6 +217,7 @@ def derive_gebco_masks(
         raise ValueError("GEBCO arrays and coverage masks must have equal shapes.")
 
     finite = np.isfinite(elevation) & np.isfinite(tid_values)
+
     land = classification & finite & (tid_values == 0)
     water = classification & finite & (tid_values != 0) & (elevation < 0)
     unclassified = ~(land | water)
