@@ -1,6 +1,7 @@
 import numpy as np
 import xarray as xr
 from django.test import SimpleTestCase
+from pyproj import Transformer
 
 from port_twin_app.services.marine_data.domains.spatial_model import (
     COMMON_GRID,
@@ -63,6 +64,92 @@ def synthetic_projected_source():
             "grid_resolution_m": COMMON_GRID.resolution_m,
         },
     )
+
+
+def synthetic_geographic_classification_source():
+    """Small geographic GEBCO fixture around four common-grid cells."""
+    transformer = Transformer.from_crs(
+        COMMON_GRID.crs,
+        "EPSG:4326",
+        always_xy=True,
+    )
+
+    easting = COMMON_GRID.easting_first + np.array([10, 11]) * COMMON_GRID.resolution_m
+    northing = (
+        COMMON_GRID.northing_first + np.array([10, 11]) * COMMON_GRID.resolution_m
+    )
+
+    east, north = np.meshgrid(easting, northing)
+    longitude, latitude = transformer.transform(east, north)
+
+    return xr.Dataset(
+        data_vars={
+            "tid": (
+                ("latitude", "longitude"),
+                np.array(
+                    [
+                        [0, 40],
+                        [14, 10],
+                    ],
+                    dtype=np.float32,
+                ),
+            ),
+            "elevation_m": (
+                ("latitude", "longitude"),
+                np.array(
+                    [
+                        [5, -20],
+                        [5, -30],
+                    ],
+                    dtype=np.float32,
+                ),
+            ),
+        },
+        coords={
+            "longitude": ("longitude", longitude[0, :]),
+            "latitude": ("latitude", latitude[:, 0]),
+        },
+    )
+
+
+class GeographicClassificationIntegrationTests(SimpleTestCase):
+    def test_resamples_original_geographic_classifications(self):
+        dataset = build_common_spatial_domain(
+            source_dataset=synthetic_projected_source(),
+            classification_dataset=synthetic_geographic_classification_source(),
+        )
+
+        # The four source classifications should transfer to their
+        # corresponding common-grid cells.
+        self.assertTrue(dataset.land_mask.values[10, 10])
+        self.assertTrue(dataset.preliminary_water_mask.values[10, 11])
+        self.assertTrue(dataset.unclassified_mask.values[11, 10])
+        self.assertTrue(dataset.preliminary_water_mask.values[11, 11])
+
+        np.testing.assert_array_equal(
+            dataset.gebco_source_tid.values[10:12, 10:12],
+            np.array(
+                [
+                    [0, 40],
+                    [14, 10],
+                ],
+                dtype=np.float32,
+            ),
+        )
+
+        # Classification coverage must not extend indefinitely beyond
+        # the nearest valid geographic source cells.
+        self.assertFalse(dataset.source_classification_coverage_mask.values[100, 100])
+
+        # The resampling path must record its method and distance threshold.
+        self.assertEqual(
+            dataset.attrs["classification_resampling_method"],
+            "nearest_neighbour",
+        )
+        self.assertGreater(
+            dataset.attrs["classification_distance_limit_m"],
+            0,
+        )
 
 
 class CommonSpatialDomainTests(SimpleTestCase):
