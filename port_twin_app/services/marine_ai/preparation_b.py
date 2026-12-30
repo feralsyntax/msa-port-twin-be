@@ -8,6 +8,7 @@ from pathlib import Path
 from zipfile import BadZipFile, ZipFile
 
 import numpy as np
+import rasterio
 import xarray as xr
 
 from .preparation_real import (
@@ -392,53 +393,102 @@ def _load_bathymetry(
     if not path.is_file():
         raise FileNotFoundError(f"GEBCO bathymetry file not found: {path}")
 
-    with xr.open_dataset(path) as source:
-        dataset = source.load()
+    if path.suffix.lower() in {".tif", ".tiff"}:
+        with rasterio.open(path) as source:
+            if source.count != 1:
+                raise ValueError("GEBCO elevation GeoTIFF must contain one band.")
 
-    try:
-        if "elevation" not in dataset.data_vars:
-            raise ValueError("GEBCO file must contain an elevation variable.")
+            if source.crs is None or source.crs.to_epsg() != 4326:
+                raise ValueError("GEBCO elevation GeoTIFF must use EPSG:4326.")
 
-        if not {"lat", "lon"}.issubset(dataset.coords):
-            raise ValueError("GEBCO file must contain lat and lon coordinates.")
+            transform = source.transform
 
-        elevation = dataset["elevation"]
+            if (
+                not np.isclose(transform.b, 0.0)
+                or not np.isclose(transform.d, 0.0)
+                or transform.a <= 0
+                or transform.e >= 0
+            ):
+                raise ValueError("GEBCO elevation GeoTIFF must be north-up.")
 
-        if elevation.dims != ("lat", "lon"):
-            raise ValueError(
-                f"Unexpected GEBCO elevation dimensions: {elevation.dims}."
+            source_longitude = (
+                transform.c
+                + (np.arange(source.width, dtype=np.float64) + 0.5) * transform.a
+            )
+            source_latitude = (
+                transform.f
+                + (np.arange(source.height, dtype=np.float64) + 0.5) * transform.e
             )
 
-        elevation = elevation.sortby("lat").sortby("lon")
+            values = np.ma.asarray(
+                source.read(1, masked=True),
+                dtype=np.float64,
+            )
+            values = np.asarray(
+                np.ma.filled(values, np.nan),
+                dtype=np.float64,
+            )
 
-        sampled = elevation.interp(
-            lat=latitude,
-            lon=longitude,
-            method="linear",
-        ).values.astype(np.float32)
+        elevation = xr.DataArray(
+            np.flipud(values),
+            dims=("lat", "lon"),
+            coords={
+                "lat": source_latitude[::-1].copy(),
+                "lon": source_longitude,
+            },
+            name="elevation",
+        )
 
-        if sampled.shape != water_mask.shape:
-            raise ValueError("Interpolated GEBCO grid does not match Copernicus.")
+    else:
+        with xr.open_dataset(path) as source:
+            dataset = source.load()
 
-        if not np.isfinite(sampled).all():
-            raise ValueError("GEBCO interpolation contains non-finite values.")
+        try:
+            if "elevation" not in dataset.data_vars:
+                raise ValueError("GEBCO file must contain an elevation variable.")
 
-        # Copernicus defines the experiment's ocean mask.
-        # Positive elevations within that mask are clipped to zero.
-        # Land cells are also zeroed.
-        bathymetry = np.where(
-            water_mask,
-            np.minimum(sampled, 0.0),
-            0.0,
-        ).astype(np.float32)
+            if not {"lat", "lon"}.issubset(dataset.coords):
+                raise ValueError("GEBCO file must contain lat and lon coordinates.")
 
-        if not np.isfinite(bathymetry).all():
-            raise ValueError("Processed bathymetry contains non-finite values.")
+            elevation = dataset["elevation"]
 
-        return bathymetry
+            if elevation.dims != ("lat", "lon"):
+                raise ValueError(
+                    f"Unexpected GEBCO elevation dimensions: {elevation.dims}."
+                )
 
-    finally:
-        dataset.close()
+            elevation = elevation.sortby("lat").sortby("lon")
+
+        finally:
+            dataset.close()
+
+    elevation = elevation.sortby("lat").sortby("lon")
+
+    sampled = elevation.interp(
+        lat=latitude,
+        lon=longitude,
+        method="linear",
+    ).values.astype(np.float32)
+
+    if sampled.shape != water_mask.shape:
+        raise ValueError("Interpolated GEBCO grid does not match Copernicus.")
+
+    if not np.isfinite(sampled).all():
+        raise ValueError("GEBCO interpolation contains non-finite values.")
+
+    # Copernicus defines the experiment's ocean mask.
+    # Positive elevations within that mask are clipped to zero.
+    # Land cells are also zeroed.
+    bathymetry = np.where(
+        water_mask,
+        np.minimum(sampled, 0.0),
+        0.0,
+    ).astype(np.float32)
+
+    if not np.isfinite(bathymetry).all():
+        raise ValueError("Processed bathymetry contains non-finite values.")
+
+    return bathymetry
 
 
 def _extract_partition_samples(

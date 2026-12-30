@@ -262,3 +262,27 @@ kaggle_experiment_b.zip
 
 ## FNO Checkpoints
 artifacts/*.pt
+
+# Generated Landsat quality assessment reports
+data/processed/marine/landsat_quality/
+
+# Generated Landsat visual inspection images
+data/processed/marine/landsat_visual_inspection/
+
+# Generated Landsat eligibility inspection images
+data/processed/marine/landsat_eligibility_inspection/
+
+# Generated Landsat preparation products
+/data/processed/marine/landsat_prepared/
+
+# Generated Landsat quarterly composite products
+/data/processed/marine/landsat_quarterly/
+
+data/external/marine/gebco_2026/
+data/processed/marine/landsat_below_threshold_prepared/
+
+data/external/marine/reference_documents/
+
+data/processed/marine/gebco_2026/
+
+data/processed/marine/assembled/*.nc

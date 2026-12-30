@@ -23,8 +23,10 @@ from port_twin_app.services.marine_data.validation import (
 
 PROJECT_ROOT = Path(__file__).resolve().parents[4]
 
-DEFAULT_ELEVATION_PATH = PROJECT_ROOT / "data/raw/gebco/gebco_2026_mombasa_extended.nc"
-DEFAULT_TID_PATH = PROJECT_ROOT / "data/raw/gebco/gebco_2026_mombasa_extended_tid.nc"
+DEFAULT_ELEVATION_PATH = (
+    PROJECT_ROOT / "data/processed/marine/gebco_2026/gebco_2026_elevation.tif"
+)
+DEFAULT_TID_PATH = PROJECT_ROOT / "data/processed/marine/gebco_2026/gebco_2026_tid.tif"
 DEFAULT_OUTPUT_DIR = PROJECT_ROOT / "data/processed/marine/bathymetry"
 
 

@@ -4,12 +4,13 @@
   "dataset_version": "GEBCO_2026",
   "source_version": "The GEBCO_2026 Grid is the 2026 release of the  global bathymetric product published by the General Bathymetric Chart of the Oceans (GEBCO) and has been developed through the Nippon Foundation-GEBCO Seabed 2030 Project. This is a collaborative project between the Nippon Foundation of Japan and GEBCO. The Seabed 2030 Project aims to bring together all available bathymetric data to produce the definitive map of the world ocean floor and make it available to all.",
   "variables": [
-    "elevation_m"
+    "elevation_m",
+    "tid"
   ],
-  "west": 40.16667175292969,
-  "south": -4.916664123535156,
-  "east": 40.91667175292969,
-  "north": -3.0833282470703125,
+  "west": 38.99,
+  "south": -5.01,
+  "east": 41.01,
+  "north": -2.99,
   "start_time": null,
   "end_time": null,
   "retrieved_at": "2026-11-05T06:39:30.836421+00:00",
