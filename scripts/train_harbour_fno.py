@@ -3,19 +3,24 @@
 import argparse
 import json
 import logging
+import sys
 from pathlib import Path
 
 import torch
 
-from port_twin_app.services.marine_ai.harbour_evaluation import (
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
+from port_twin_app.services.marine_ai.harbour_evaluation import (  # noqa: E402
     evaluate_autoregressive,
     load_harbour_checkpoint,
 )
-from port_twin_app.services.marine_ai.harbour_preparation import (
+from port_twin_app.services.marine_ai.harbour_preparation import (  # noqa: E402
     DEFAULT_DATASET_PATH,
     prepare_harbour_dataset,
 )
-from port_twin_app.services.marine_ai.harbour_training import (
+from port_twin_app.services.marine_ai.harbour_training import (  # noqa: E402
     HarbourTrainingConfig,
     train_harbour_model,
 )
