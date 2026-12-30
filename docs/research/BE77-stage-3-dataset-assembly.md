@@ -97,7 +97,7 @@ This stage covers source registration and dataset assembly. Product validation i
 
 | Product | Output | Status |
 |---|---|---|
-| static_spatial | `data/processed/marine/assembled/marine_static_spatial.nc` | planned |
+| static_spatial | `data/processed/marine/assembled/marine_static_spatial.nc` | assembled |
 | ocean_daily | `data/processed/marine/assembled/marine_glorys_daily.nc` | planned |
 | ocean_hourly | `data/processed/marine/assembled/marine_glorys_hourly.nc` | planned |
 | tide_gauge | `data/processed/marine/assembled/marine_uhslc_observations.nc` | planned |
