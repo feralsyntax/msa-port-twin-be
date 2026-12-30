@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from math import isfinite
 
 import numpy as np
+from scipy.ndimage import label
 
 from port_twin_app.services.marine_data.domains.mombasa_channel import (
     APPROACHES,
@@ -102,6 +103,8 @@ class FunctionalZone:
     extent: GeographicBounds | None
     extent_status: str
     source_reference: str | None = None
+    parent_zone: str | None = None
+    connects_zones: tuple[str, ...] = ()
 
     def __post_init__(self):
         if self.extent_status not in {
@@ -131,6 +134,7 @@ ENTRANCE_CHANNEL = FunctionalZone(
     extent=None,
     extent_status="boundary_not_defined",
     source_reference="JICA Mombasa Port Master Plan 2015 (historical reference only)",
+    connects_zones=("approaches", "kilindini_harbour"),
 )
 
 KILINDINI_HARBOUR = FunctionalZone(
@@ -147,6 +151,7 @@ PORT_OPERATIONS_AREA = FunctionalZone(
     extent=PORT_OPERATIONS.bounds,
     extent_status="computational_extent_only",
     source_reference="BA Chart 666",
+    parent_zone="kilindini_harbour",
 )
 
 FUNCTIONAL_ZONES = (
@@ -175,6 +180,23 @@ def validate_functional_zones():
     }
     if len(names) != len(set(names)) or set(names) != required:
         raise ValueError("Functional-zone registry does not match required zones.")
+
+    by_name = {zone.name: zone for zone in FUNCTIONAL_ZONES}
+
+    for zone in FUNCTIONAL_ZONES:
+        if zone.parent_zone is not None:
+            if zone.parent_zone not in by_name:
+                raise ValueError(
+                    f"Unknown parent zone {zone.parent_zone!r} for {zone.name!r}."
+                )
+
+        for connected_zone in zone.connects_zones:
+            if connected_zone not in by_name:
+                raise ValueError(
+                    f"Unknown connected zone {connected_zone!r} for {zone.name!r}."
+                )
+            if connected_zone == zone.name:
+                raise ValueError(f"Zone {zone.name!r} cannot connect to itself.")
 
 
 @dataclass(frozen=True)
@@ -232,3 +254,34 @@ def derive_gebco_masks(
 
 
 validate_functional_zones()
+
+
+def derive_connected_water_mask(source_supported_water):
+    """Retain the largest four-neighbour-connected supported-water component.
+
+    This is a computational connectivity rule, not a navigability test.
+    """
+    water = np.asarray(source_supported_water, dtype=bool)
+
+    if water.ndim != 2:
+        raise ValueError("Supported-water mask must be a two-dimensional array.")
+
+    if not water.any():
+        raise ValueError("Supported-water mask contains no water cells.")
+
+    components, component_count = label(
+        water,
+        structure=np.array(
+            [[0, 1, 0], [1, 1, 1], [0, 1, 0]],
+            dtype=np.uint8,
+        ),
+    )
+
+    if component_count == 0:
+        raise ValueError("No connected water component was found.")
+
+    sizes = np.bincount(components.ravel())
+    sizes[0] = 0
+    largest_component = int(np.argmax(sizes))
+
+    return components == largest_component
