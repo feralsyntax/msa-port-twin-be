@@ -5,45 +5,39 @@ from dataclasses import dataclass
 import numpy as np
 
 
-def _validate_time_axis(name: str, values: np.ndarray) -> np.ndarray:
-    values = np.asarray(values, dtype=np.float64)
+def _array(name: str, values: np.ndarray, ndim: int) -> np.ndarray:
+    result = np.array(values, dtype=np.float64, copy=True)
 
-    if values.ndim != 1 or values.size == 0:
-        raise ValueError(f"{name} must be a non-empty 1D array.")
-
-    if not np.isfinite(values).all():
-        raise ValueError(f"{name} must contain only finite values.")
-
-    if values.size > 1 and np.any(np.diff(values) <= 0):
-        raise ValueError(f"{name} must be strictly increasing.")
-
-    return values
-
-
-def _validate_field(name: str, values: np.ndarray, ndim: int) -> np.ndarray:
-    values = np.asarray(values, dtype=np.float64)
-
-    if values.ndim != ndim:
+    if result.ndim != ndim:
         raise ValueError(f"{name} must be a {ndim}D array.")
 
-    if not np.isfinite(values).all():
-        raise ValueError(f"{name} must contain only finite values.")
+    if result.size == 0 or not np.isfinite(result).all():
+        raise ValueError(f"{name} must contain finite, non-empty values.")
 
-    return values
+    result.setflags(write=False)
+    return result
+
+
+def _time_axis(name: str, values: np.ndarray) -> np.ndarray:
+    result = _array(name, values, 1)
+
+    if np.any(np.diff(result) <= 0):
+        raise ValueError(f"{name} must be strictly increasing.")
+
+    return result
 
 
 @dataclass(frozen=True)
 class ShallowWaterForcing:
-    """Environmental initial conditions and time-dependent model forcing.
+    """Initial conditions and environmental forcing for a simulation.
 
-    Initial conditions are spatial 2D fields. Wind fields have dimensions
-    (time, northing, easting). East-boundary water levels have dimensions
-    (time, northing).
+    Initial conditions are 2D fields on the solver grid.
+    Wind fields have dimensions (time, northing, easting).
+    East-boundary water levels have dimensions (time, northing).
 
-    All times are elapsed seconds from the beginning of the simulation.
-    Wind components are 10-metre eastward and northward wind speeds in m/s.
-    Water levels are anomalies in metres relative to the solver's vertical
-    reference.
+    Times are elapsed seconds from simulation start. Water levels are
+    anomalies relative to the solver's vertical reference. Current fields
+    are depth-averaged velocities in m/s.
     """
 
     initial_water_level_m: np.ndarray | None = None
@@ -58,15 +52,14 @@ class ShallowWaterForcing:
     east_boundary_water_level_m: np.ndarray | None = None
 
     def __post_init__(self):
-        initial_fields = (
-            ("initial_water_level_m", self.initial_water_level_m),
-            ("initial_current_u_ms", self.initial_current_u_ms),
-            ("initial_current_v_ms", self.initial_current_v_ms),
-        )
-
-        for name, values in initial_fields:
-            if values is not None:
-                _validate_field(name, values, 2)
+        for name in (
+            "initial_water_level_m",
+            "initial_current_u_ms",
+            "initial_current_v_ms",
+        ):
+            value = getattr(self, name)
+            if value is not None:
+                object.__setattr__(self, name, _array(name, value, 2))
 
         if (self.initial_current_u_ms is None) != (
             self.initial_current_v_ms is None
@@ -75,49 +68,47 @@ class ShallowWaterForcing:
                 "Initial eastward and northward currents must be supplied together."
             )
 
-        wind_values = (
+        wind_fields = (
             self.wind_time_seconds,
             self.wind_u_ms,
             self.wind_v_ms,
         )
 
-        if any(value is not None for value in wind_values):
-            if any(value is None for value in wind_values):
+        if any(value is not None for value in wind_fields):
+            if any(value is None for value in wind_fields):
                 raise ValueError(
                     "Wind times and both wind components must be supplied together."
                 )
 
-            times = _validate_time_axis(
-                "wind_time_seconds",
-                self.wind_time_seconds,
-            )
-            wind_u = _validate_field("wind_u_ms", self.wind_u_ms, 3)
-            wind_v = _validate_field("wind_v_ms", self.wind_v_ms, 3)
+            times = _time_axis("wind_time_seconds", self.wind_time_seconds)
+            wind_u = _array("wind_u_ms", self.wind_u_ms, 3)
+            wind_v = _array("wind_v_ms", self.wind_v_ms, 3)
 
-            if wind_u.shape != wind_v.shape:
-                raise ValueError("Wind component arrays must have matching shapes.")
-
-            if wind_u.shape[0] != times.size:
+            if wind_u.shape != wind_v.shape or wind_u.shape[0] != times.size:
                 raise ValueError(
-                    "Wind time axis must match the first wind-field dimension."
+                    "Wind fields must have matching shapes and match the time axis."
                 )
 
-        boundary_values = (
+            object.__setattr__(self, "wind_time_seconds", times)
+            object.__setattr__(self, "wind_u_ms", wind_u)
+            object.__setattr__(self, "wind_v_ms", wind_v)
+
+        boundary_fields = (
             self.east_boundary_time_seconds,
             self.east_boundary_water_level_m,
         )
 
-        if any(value is not None for value in boundary_values):
-            if any(value is None for value in boundary_values):
+        if any(value is not None for value in boundary_fields):
+            if any(value is None for value in boundary_fields):
                 raise ValueError(
                     "East-boundary times and water levels must be supplied together."
                 )
 
-            times = _validate_time_axis(
+            times = _time_axis(
                 "east_boundary_time_seconds",
                 self.east_boundary_time_seconds,
             )
-            levels = _validate_field(
+            levels = _array(
                 "east_boundary_water_level_m",
                 self.east_boundary_water_level_m,
                 2,
@@ -125,8 +116,11 @@ class ShallowWaterForcing:
 
             if levels.shape[0] != times.size:
                 raise ValueError(
-                    "Boundary time axis must match the first water-level dimension."
+                    "Boundary water levels must match the boundary time axis."
                 )
+
+            object.__setattr__(self, "east_boundary_time_seconds", times)
+            object.__setattr__(self, "east_boundary_water_level_m", levels)
 
     @staticmethod
     def _check_time_coverage(
@@ -141,7 +135,7 @@ class ShallowWaterForcing:
             )
 
     @staticmethod
-    def _interpolate_fields(
+    def _interpolate(
         query_time: float,
         times: np.ndarray,
         values: np.ndarray,
@@ -163,7 +157,9 @@ class ShallowWaterForcing:
             return values[-1].copy()
 
         left = right - 1
-        fraction = (query_time - times[left]) / (times[right] - times[left])
+        fraction = (query_time - times[left]) / (
+            times[right] - times[left]
+        )
 
         return (
             values[left] * (1.0 - fraction)
@@ -175,14 +171,15 @@ class ShallowWaterForcing:
         water_mask: np.ndarray,
         duration_seconds: float,
     ) -> None:
-        """Validate field dimensions, wet-cell coverage and time coverage."""
+        """Validate forcing fields against a computational domain."""
 
         mask = np.asarray(water_mask, dtype=bool)
 
         if mask.ndim != 2 or not mask.any():
             raise ValueError("Forcing requires a non-empty 2D water mask.")
 
-        shape = mask.shape
+        if not np.isfinite(duration_seconds) or duration_seconds <= 0:
+            raise ValueError("Simulation duration must be finite and positive.")
 
         for name in (
             "initial_water_level_m",
@@ -190,18 +187,13 @@ class ShallowWaterForcing:
             "initial_current_v_ms",
         ):
             values = getattr(self, name)
-
-            if values is not None:
-                if values.shape != shape:
-                    raise ValueError(
-                        f"{name} shape must match the computational domain."
-                    )
-
-                if not np.isfinite(values[mask]).all():
-                    raise ValueError(f"{name} must be finite in all water cells.")
+            if values is not None and values.shape != mask.shape:
+                raise ValueError(
+                    f"{name} shape must match the computational domain."
+                )
 
         if self.wind_u_ms is not None:
-            if self.wind_u_ms.shape[1:] != shape:
+            if self.wind_u_ms.shape[1:] != mask.shape:
                 raise ValueError(
                     "Wind field dimensions must match the computational domain."
                 )
@@ -213,7 +205,7 @@ class ShallowWaterForcing:
             )
 
         if self.east_boundary_water_level_m is not None:
-            if self.east_boundary_water_level_m.shape[1] != shape[0]:
+            if self.east_boundary_water_level_m.shape[1] != mask.shape[0]:
                 raise ValueError(
                     "East-boundary water levels must have one value per northing."
                 )
@@ -224,19 +216,22 @@ class ShallowWaterForcing:
                 duration_seconds,
             )
 
-    def wind_at(self, time_seconds: float) -> tuple[np.ndarray, np.ndarray] | None:
-        """Return interpolated wind components at a simulation time."""
+    def wind_at(
+        self,
+        time_seconds: float,
+    ) -> tuple[np.ndarray, np.ndarray] | None:
+        """Return linearly interpolated wind fields."""
 
         if self.wind_u_ms is None:
             return None
 
         return (
-            self._interpolate_fields(
+            self._interpolate(
                 time_seconds,
                 self.wind_time_seconds,
                 self.wind_u_ms,
             ),
-            self._interpolate_fields(
+            self._interpolate(
                 time_seconds,
                 self.wind_time_seconds,
                 self.wind_v_ms,
@@ -244,12 +239,12 @@ class ShallowWaterForcing:
         )
 
     def east_boundary_at(self, time_seconds: float) -> np.ndarray | None:
-        """Return the east-boundary water level at a simulation time."""
+        """Return linearly interpolated east-boundary water levels."""
 
         if self.east_boundary_water_level_m is None:
             return None
 
-        return self._interpolate_fields(
+        return self._interpolate(
             time_seconds,
             self.east_boundary_time_seconds,
             self.east_boundary_water_level_m,
