@@ -241,3 +241,43 @@ class ShallowWaterForcingTests(SimpleTestCase):
         self.assertTrue(np.isfinite(result.current_u_ms.values).all())
         self.assertTrue(np.isfinite(result.current_v_ms.values).all())
         self.assertTrue(np.isfinite(result.water_level_m.values).all())
+
+    def test_wind_forcing_can_use_previous_sample_interpolation(self):
+        forcing = self.make_forcing(
+            wind_time_seconds=np.array([0.0, 60.0, 120.0]),
+            wind_u_ms=np.stack(
+                [
+                    np.zeros(self.shape),
+                    np.full(self.shape, 10.0),
+                    np.full(self.shape, 20.0),
+                ]
+            ),
+            wind_v_ms=np.zeros((3, self.ny, self.nx)),
+            wind_interpolation_method="previous",
+        )
+
+        wind_u, _ = forcing.wind_at(59.999)
+        np.testing.assert_allclose(wind_u, 0.0)
+
+        wind_u, _ = forcing.wind_at(60.0)
+        np.testing.assert_allclose(wind_u, 10.0)
+
+        wind_u, _ = forcing.wind_at(119.999)
+        np.testing.assert_allclose(wind_u, 10.0)
+
+    def test_invalid_wind_interpolation_method_is_rejected(self):
+        with self.assertRaises(ValueError):
+            ShallowWaterForcing(
+                wind_interpolation_method="nearest",
+            )
+
+    def test_source_metadata_must_be_valid_json_object(self):
+        with self.assertRaises(ValueError):
+            ShallowWaterForcing(
+                source_metadata_json="not-json",
+            )
+
+        with self.assertRaises(ValueError):
+            ShallowWaterForcing(
+                source_metadata_json='["not", "an", "object"]',
+            )
