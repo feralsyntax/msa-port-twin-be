@@ -1,5 +1,6 @@
 """Validated environmental forcing for shallow-water simulations."""
 
+import json
 from dataclasses import dataclass
 
 import numpy as np
@@ -38,6 +39,9 @@ class ShallowWaterForcing:
     Times are elapsed seconds from simulation start. Water levels are
     anomalies relative to the solver's vertical reference. Current fields
     are depth-averaged velocities in m/s.
+
+    Wind interpolation can be linear or previous-sample (piecewise constant).
+    East-boundary water levels always use linear interpolation.
     """
 
     initial_water_level_m: np.ndarray | None = None
@@ -47,11 +51,30 @@ class ShallowWaterForcing:
     wind_time_seconds: np.ndarray | None = None
     wind_u_ms: np.ndarray | None = None
     wind_v_ms: np.ndarray | None = None
+    wind_interpolation_method: str = "linear"
 
     east_boundary_time_seconds: np.ndarray | None = None
     east_boundary_water_level_m: np.ndarray | None = None
 
+    source_metadata_json: str | None = None
+
     def __post_init__(self):
+        if self.wind_interpolation_method not in {"linear", "previous"}:
+            raise ValueError(
+                "wind_interpolation_method must be 'linear' or 'previous'."
+            )
+
+        if self.source_metadata_json is not None:
+            try:
+                metadata = json.loads(self.source_metadata_json)
+            except (TypeError, json.JSONDecodeError) as exc:
+                raise ValueError(
+                    "source_metadata_json must contain valid JSON."
+                ) from exc
+
+            if not isinstance(metadata, dict):
+                raise ValueError("Source metadata must be a JSON object.")
+
         for name in (
             "initial_water_level_m",
             "initial_current_u_ms",
@@ -61,9 +84,7 @@ class ShallowWaterForcing:
             if value is not None:
                 object.__setattr__(self, name, _array(name, value, 2))
 
-        if (self.initial_current_u_ms is None) != (
-            self.initial_current_v_ms is None
-        ):
+        if (self.initial_current_u_ms is None) != (self.initial_current_v_ms is None):
             raise ValueError(
                 "Initial eastward and northward currents must be supplied together."
             )
@@ -139,14 +160,22 @@ class ShallowWaterForcing:
         query_time: float,
         times: np.ndarray,
         values: np.ndarray,
+        method: str = "linear",
     ) -> np.ndarray:
         if query_time < times[0] or query_time > times[-1]:
             raise ValueError(
                 "Requested forcing time lies outside the available time range."
             )
 
+        if method not in {"linear", "previous"}:
+            raise ValueError("Interpolation method must be 'linear' or 'previous'.")
+
         if times.size == 1:
             return values[0].copy()
+
+        if method == "previous":
+            index = int(np.searchsorted(times, query_time, side="right")) - 1
+            return values[index].copy()
 
         right = int(np.searchsorted(times, query_time, side="right"))
 
@@ -157,14 +186,9 @@ class ShallowWaterForcing:
             return values[-1].copy()
 
         left = right - 1
-        fraction = (query_time - times[left]) / (
-            times[right] - times[left]
-        )
+        fraction = (query_time - times[left]) / (times[right] - times[left])
 
-        return (
-            values[left] * (1.0 - fraction)
-            + values[right] * fraction
-        )
+        return values[left] * (1.0 - fraction) + values[right] * fraction
 
     def validate_for_domain(
         self,
@@ -188,9 +212,7 @@ class ShallowWaterForcing:
         ):
             values = getattr(self, name)
             if values is not None and values.shape != mask.shape:
-                raise ValueError(
-                    f"{name} shape must match the computational domain."
-                )
+                raise ValueError(f"{name} shape must match the computational domain.")
 
         if self.wind_u_ms is not None:
             if self.wind_u_ms.shape[1:] != mask.shape:
@@ -220,7 +242,7 @@ class ShallowWaterForcing:
         self,
         time_seconds: float,
     ) -> tuple[np.ndarray, np.ndarray] | None:
-        """Return linearly interpolated wind fields."""
+        """Return wind fields using the configured temporal interpolation."""
 
         if self.wind_u_ms is None:
             return None
@@ -230,11 +252,13 @@ class ShallowWaterForcing:
                 time_seconds,
                 self.wind_time_seconds,
                 self.wind_u_ms,
+                self.wind_interpolation_method,
             ),
             self._interpolate(
                 time_seconds,
                 self.wind_time_seconds,
                 self.wind_v_ms,
+                self.wind_interpolation_method,
             ),
         )
 
