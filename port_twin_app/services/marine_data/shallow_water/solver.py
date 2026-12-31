@@ -225,9 +225,7 @@ def _calculate_rhs(
     west_wet = water_mask[:, :1]
 
     boundary_levels = (
-        forcing.east_boundary_at(time_seconds)
-        if forcing is not None
-        else None
+        forcing.east_boundary_at(time_seconds) if forcing is not None else None
     )
 
     if boundary_levels is None:
@@ -471,10 +469,23 @@ def run_shallow_water_simulation(
 
     eta = np.where(mask, eta_state, np.nan)
 
+    initial_u_snapshot = np.divide(
+        hu,
+        depth,
+        out=np.zeros_like(hu),
+        where=wet,
+    )
+    initial_v_snapshot = np.divide(
+        hv,
+        depth,
+        out=np.zeros_like(hv),
+        where=wet,
+    )
+
     output_times = [0.0]
     water_levels = [eta.copy()]
-    eastward_currents = [np.where(mask, 0.0, np.nan)]
-    northward_currents = [np.where(mask, 0.0, np.nan)]
+    eastward_currents = [np.where(mask, initial_u_snapshot, np.nan)]
+    northward_currents = [np.where(mask, initial_v_snapshot, np.nan)]
 
     # Track the water-volume budget from the initial state.
     initial_volume = _calculate_water_volume(
