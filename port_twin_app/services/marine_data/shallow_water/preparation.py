@@ -72,7 +72,7 @@ def _normalise_coordinates(
     if np.any(np.diff(latitude) <= 0) or np.any(np.diff(longitude) <= 0):
         raise ValueError("ERA5 latitude and longitude coordinates must be unique.")
 
-    return latitude, longitude, np.array([lat_order, lon_order], dtype=object)
+    return latitude, longitude, (lat_order, lon_order)
 
 
 def _interpolate_to_domain(
