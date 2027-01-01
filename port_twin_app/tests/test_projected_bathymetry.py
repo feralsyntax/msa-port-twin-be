@@ -1,3 +1,7 @@
+import json
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
 import numpy as np
 import xarray as xr
 from django.test import SimpleTestCase
@@ -7,6 +11,7 @@ from port_twin_app.services.marine_data.domains.mombasa_channel import (
 )
 from port_twin_app.services.marine_data.preparation.projected_bathymetry import (
     build_projected_bathymetry_grid,
+    prepare_projected_bathymetry_grid,
 )
 
 
@@ -195,3 +200,83 @@ class ProjectedBathymetryTests(SimpleTestCase):
         self.assertTrue(np.isnan(grid.bathymetry_m.values[outside]).all())
         self.assertTrue(np.isnan(grid.elevation_m.values[outside]).all())
         self.assertTrue(np.isnan(grid.tid.values[outside]).all())
+
+    def test_builds_experimental_500m_grid_without_changing_registered_zone(self):
+        zone = next(zone for zone in ZONES if zone.name == "approaches")
+
+        grid = build_projected_bathymetry_grid(
+            zone.name,
+            source_dataset=synthetic_source(zone),
+            target_resolution_m=500,
+        )
+
+        self.assertEqual(grid.attrs["grid_resolution_m"], 500)
+        self.assertEqual(zone.target_resolution_m, 250)
+
+        for coordinate in ("easting", "northing"):
+            self.assertTrue(
+                np.allclose(
+                    np.diff(grid[coordinate].values),
+                    500,
+                )
+            )
+
+    def test_rejects_invalid_resolution_override(self):
+        zone = next(zone for zone in ZONES if zone.name == "approaches")
+
+        for resolution in (0, -100, 100.5, True, "500"):
+            with self.subTest(resolution=resolution):
+                with self.assertRaises(ValueError):
+                    build_projected_bathymetry_grid(
+                        zone.name,
+                        source_dataset=synthetic_source(zone),
+                        target_resolution_m=resolution,
+                    )
+
+    def test_default_resolution_remains_registered_zone_resolution(self):
+        zone = next(zone for zone in ZONES if zone.name == "approaches")
+
+        grid = build_projected_bathymetry_grid(
+            zone.name,
+            source_dataset=synthetic_source(zone),
+        )
+
+        self.assertEqual(
+            grid.attrs["grid_resolution_m"],
+            zone.target_resolution_m,
+        )
+
+    def test_prepares_experimental_grid_with_distinct_output_and_provenance(self):
+        zone = next(zone for zone in ZONES if zone.name == "approaches")
+
+        with TemporaryDirectory() as temporary_directory:
+            with patch(
+                "port_twin_app.services.marine_data.preparation."
+                "projected_bathymetry._load_source",
+                return_value=synthetic_source(zone),
+            ):
+                result = prepare_projected_bathymetry_grid(
+                    zone.name,
+                    output_dir=temporary_directory,
+                    target_resolution_m=500,
+                )
+
+            self.assertTrue(result["output_path"].is_file())
+            self.assertTrue(result["provenance_path"].is_file())
+
+            self.assertIn(
+                "500m_experimental",
+                result["output_path"].name,
+            )
+
+            with result["output_path"].open("rb"):
+                with xr.open_dataset(result["output_path"]) as saved:
+                    self.assertEqual(saved.attrs["grid_resolution_m"], 500)
+
+            provenance = json.loads(
+                result["provenance_path"].read_text(encoding="utf-8")
+            )
+
+            self.assertEqual(provenance["grid_resolution_m"], 500)
+            self.assertEqual(provenance["registered_grid_resolution_m"], 250)
+            self.assertTrue(provenance["experimental_resolution"])
