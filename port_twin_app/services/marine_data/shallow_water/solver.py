@@ -18,6 +18,9 @@ from port_twin_app.services.marine_data.shallow_water.config import (
 from port_twin_app.services.marine_data.shallow_water.domain import (
     ShallowWaterDomain,
 )
+from port_twin_app.services.marine_data.shallow_water.forcing import (
+    ShallowWaterForcing,
+)
 
 
 def _face_flux(
@@ -177,6 +180,7 @@ def _calculate_rhs(
     dy,
     time_seconds,
     config,
+    forcing: ShallowWaterForcing | None = None,
 ):
     """Calculate finite-volume tendencies and physical source terms.
 
@@ -220,12 +224,18 @@ def _calculate_rhs(
     west_bed = bed[:, :1]
     west_wet = water_mask[:, :1]
 
-    tide = config.tide_amplitude_m * np.sin(
-        2.0 * np.pi * time_seconds / config.tide_period_seconds
-        + config.tide_phase_radians
+    boundary_levels = (
+        forcing.east_boundary_at(time_seconds) if forcing is not None else None
     )
 
-    east_eta = np.full_like(eta[:, -1:], tide)
+    if boundary_levels is None:
+        tide = config.tide_amplitude_m * np.sin(
+            2.0 * np.pi * time_seconds / config.tide_period_seconds
+            + config.tide_phase_radians
+        )
+        east_eta = np.full_like(eta[:, -1:], tide)
+    else:
+        east_eta = np.asarray(boundary_levels, dtype=np.float64)[:, np.newaxis]
     east_bed = bed[:, -1:]
     east_depth = np.maximum(east_eta + east_bed, 0.0)
 
@@ -309,20 +319,28 @@ def _calculate_rhs(
     dhv = tendency[2]
 
     # Wind stress transferred from air to the water surface.
-    wind_speed = np.hypot(config.wind_u_ms, config.wind_v_ms)
+    wind_fields = forcing.wind_at(time_seconds) if forcing is not None else None
+
+    if wind_fields is None:
+        wind_u = config.wind_u_ms
+        wind_v = config.wind_v_ms
+    else:
+        wind_u, wind_v = wind_fields
+
+    wind_speed = np.hypot(wind_u, wind_v)
 
     wind_stress_u = (
         config.air_density_kgm3
         * config.wind_drag_coefficient
         * wind_speed
-        * config.wind_u_ms
+        * wind_u
         / config.water_density_kgm3
     )
     wind_stress_v = (
         config.air_density_kgm3
         * config.wind_drag_coefficient
         * wind_speed
-        * config.wind_v_ms
+        * wind_v
         / config.water_density_kgm3
     )
 
@@ -392,6 +410,7 @@ def _calculate_water_volume(eta, bed, mask, dx, dy):
 def run_shallow_water_simulation(
     domain: ShallowWaterDomain,
     config: ShallowWaterConfig | None = None,
+    forcing: ShallowWaterForcing | None = None,
 ) -> xr.Dataset:
     """Run an idealized 2D shallow-water simulation.
 
@@ -421,20 +440,52 @@ def run_shallow_water_simulation(
 
     ny, nx = bed.shape
 
-    # Initial sea surface is at the assumed mean-sea-level reference.
-    eta = np.zeros((ny, nx), dtype=np.float64)
-    hu = np.zeros_like(eta)
-    hv = np.zeros_like(eta)
+    if forcing is not None:
+        if not isinstance(forcing, ShallowWaterForcing):
+            raise TypeError("forcing must be a ShallowWaterForcing instance.")
 
-    eta[~mask] = np.nan
+        forcing.validate_for_domain(mask, config.duration_seconds)
 
-    # State arrays use zero values internally for land cells.
-    eta_state = np.where(mask, eta, 0.0)
+    # Initialize the free surface and depth-averaged velocities.
+    eta_state = (
+        np.zeros((ny, nx), dtype=np.float64)
+        if forcing is None or forcing.initial_water_level_m is None
+        else np.array(forcing.initial_water_level_m, dtype=np.float64, copy=True)
+    )
+    eta_state[~mask] = 0.0
+
+    depth = np.maximum(eta_state + bed, 0.0)
+    wet = mask & (depth >= config.minimum_water_depth_m)
+
+    if forcing is None or forcing.initial_current_u_ms is None:
+        initial_u = np.zeros_like(eta_state)
+        initial_v = np.zeros_like(eta_state)
+    else:
+        initial_u = np.asarray(forcing.initial_current_u_ms, dtype=np.float64)
+        initial_v = np.asarray(forcing.initial_current_v_ms, dtype=np.float64)
+
+    hu = np.where(wet, depth * initial_u, 0.0)
+    hv = np.where(wet, depth * initial_v, 0.0)
+
+    eta = np.where(mask, eta_state, np.nan)
+
+    initial_u_snapshot = np.divide(
+        hu,
+        depth,
+        out=np.zeros_like(hu),
+        where=wet,
+    )
+    initial_v_snapshot = np.divide(
+        hv,
+        depth,
+        out=np.zeros_like(hv),
+        where=wet,
+    )
 
     output_times = [0.0]
     water_levels = [eta.copy()]
-    eastward_currents = [np.where(mask, 0.0, np.nan)]
-    northward_currents = [np.where(mask, 0.0, np.nan)]
+    eastward_currents = [np.where(mask, initial_u_snapshot, np.nan)]
+    northward_currents = [np.where(mask, initial_v_snapshot, np.nan)]
 
     # Track the water-volume budget from the initial state.
     initial_volume = _calculate_water_volume(
@@ -490,6 +541,7 @@ def run_shallow_water_simulation(
             dy,
             time_seconds,
             config,
+            forcing,
         )
 
         eta_1 = eta_state + dt * deta_1
@@ -512,6 +564,7 @@ def run_shallow_water_simulation(
             dy,
             time_seconds + dt,
             config,
+            forcing,
         )
 
         eta_state = 0.5 * (eta_state + eta_1 + dt * deta_2)
@@ -647,8 +700,28 @@ def run_shallow_water_simulation(
             "tidal_boundary": config.tidal_boundary,
             "other_boundaries": "reflective walls",
             "initial_condition": (
-                "zero water-level anomaly relative to assumed MSL reference; "
-                "zero initial currents"
+                "environmentally supplied initial conditions"
+                if forcing is not None
+                and (
+                    forcing.initial_water_level_m is not None
+                    or forcing.initial_current_u_ms is not None
+                )
+                else (
+                    "zero water-level anomaly relative to assumed MSL reference; "
+                    "zero initial currents"
+                )
+            ),
+            "environmental_forcing": forcing is not None,
+            "wind_forcing": (
+                "time-varying spatial fields"
+                if forcing is not None and forcing.wind_u_ms is not None
+                else "constant configuration values"
+            ),
+            "east_boundary_forcing": (
+                "time-varying supplied water levels"
+                if forcing is not None
+                and forcing.east_boundary_water_level_m is not None
+                else "idealized sinusoidal tide"
             ),
             "vertical_reference": domain.source_vertical_reference,
             "bathymetry_source_version": domain.source_dataset_version,

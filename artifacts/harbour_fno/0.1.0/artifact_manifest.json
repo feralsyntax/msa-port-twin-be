@@ -1,0 +1,40 @@
+{
+  "model_version": "harbour-fno-0.1.0",
+  "source_repository": "feralsyntax/msa-port-twin-be",
+  "source_branch": "feat/train-harbour-channel-fno",
+  "source_commit": "a09537f00cd95208281264567600b4f051c7190c",
+  "dataset": "msa-port-twin-harbour-fno-training-data",
+  "training_run": {
+    "best_epoch": 79,
+    "epochs_completed": 94,
+    "best_validation_loss": 0.014727943680352636,
+    "training_config": {
+      "epochs": 100,
+      "batch_size": 4,
+      "learning_rate": 0.001,
+      "weight_decay": 1e-06,
+      "patience": 15,
+      "seed": 42,
+      "width": 24,
+      "modes_x": 8,
+      "modes_y": 8,
+      "layers": 4,
+      "padding": 8,
+      "num_workers": 0
+    }
+  },
+  "sha256": {
+    "checkpoint/harbour-fno-best.pt": "f01d02aadf9551c4949aae9800b0e592655a98943a1fde1f9acde84403df31d9",
+    "diagnostics/dataset_inventory.json": "e7c132390ccc80c35f826f9da15171833554f4a287a34677c592e3d77208bb40",
+    "diagnostics/runtime.json": "cea02e61fb8c78ad1e3c2566834dcda5df7fd0c39b86fe0e2f192aeb29ba5b57",
+    "evaluation/metrics.json": "47326e498393de396b42086b2e338d5d54ee2ca6595d95af0c5bd5d4967dc90e",
+    "evaluation/training_history.json": "f7fa866a89422172b8bdce3c503c395a79d34960e4430d81eaa825fcc78545d4",
+    "provenance/assembly_manifest.json": "be60a7a90c4299c25bbfb0ded878dc7c8a9e258cf6d56cbb0e4619ca9bcf5720",
+    "report/experiment_report.md": "3e6e18d6a6b64c8575090b1aac8dd5eb323cf971e1354866b091b3456e91b41e",
+    "source/port_twin_app/services/marine_ai/harbour_evaluation.py": "3df8c47bbf1648f39d6ad5a2267d132b217b510d2fdf7653ab74e59263773bd4",
+    "source/port_twin_app/services/marine_ai/harbour_model.py": "c0c4b2bb65602adad8ebc365f0a48ae37952dd1461a1d8566dc8a24a1b90f383",
+    "source/port_twin_app/services/marine_ai/harbour_preparation.py": "c886597a44ff0664255003c37d407e27c466dfc5c71aa2ccb70459b3cf7643d8",
+    "source/port_twin_app/services/marine_ai/harbour_training.py": "2a4834f6119a8b44b3bc5edd5b7b6b96db7a62203055a5fabc8b78783d7807dc",
+    "source/scripts/train_harbour_fno.py": "8e68400163904e7582cf9b31b5aae3b58c8a777c92f12d5b004c07b316577e47"
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "timestamp_utc": "2027-01-02T11:14:45.865698+00:00",
+  "python": "3.13.16",
+  "platform": "Linux-6.18.67+-x86_64-with-glibc2.39",
+  "torch": "2.11.0+cu130",
+  "device": "cuda",
+  "cuda_available": true,
+  "cuda_version": "13.0",
+  "gpu_count": 2,
+  "gpus": [
+    {
+      "index": 0,
+      "name": "Tesla T4",
+      "total_memory_bytes": 15636037632,
+      "compute_capability": "7.5"
+    },
+    {
+      "index": 1,
+      "name": "Tesla T4",
+      "total_memory_bytes": 15636037632,
+      "compute_capability": "7.5"
+    }
+  ]
+}

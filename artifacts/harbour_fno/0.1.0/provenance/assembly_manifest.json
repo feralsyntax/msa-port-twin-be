@@ -1,0 +1,507 @@
+{
+  "project": "MSA Port Twin",
+  "stage": "BE77 Stage 3 - Marine Dataset Assembly",
+  "created_at_utc": "2026-12-30T14:30:38.269418+00:00",
+  "status": "assembled",
+  "target_period": {
+    "start": "2020-01-01",
+    "end": "2025-12-31",
+    "timezone": "UTC"
+  },
+  "spatial_reference": {
+    "computational_crs": "EPSG:32737",
+    "computational_grid": "250 m",
+    "grid_file": "data/processed/marine/bathymetry/projected/mombasa_common_spatial_domain_utm37s_250m.nc",
+    "note": "The common computational grid is not the native resolution of every source."
+  },
+  "sources": [
+    {
+      "id": "uhslc_rqds",
+      "name": "University of Hawaii Sea Level Center Research Quality Data System",
+      "role": "observational_tide_gauge",
+      "archive": "/home/benie/Downloads/h101a.zip",
+      "archive_contents": "39 annual DAT files, 1986-2024",
+      "extracted_source": "data/raw/observations/uhslc/h101a_rqds_hourly_current.csv",
+      "provenance": "data/raw/observations/uhslc/h101a_rqds_hourly_current.provenance.json",
+      "station": "Mombasa",
+      "station_id": "101A",
+      "coverage": {
+        "start": "1986-06-17T10:00:00Z",
+        "end": "2024-12-31T23:00:00Z",
+        "rows": 337862
+      },
+      "format": {
+        "columns": [
+          "year",
+          "month",
+          "day",
+          "hour",
+          "sea_level"
+        ],
+        "header": false,
+        "timestamp_timezone": "UTC",
+        "sea_level_unit": "mm",
+        "missing_value": -32767
+      },
+      "vertical_reference": "Station tide-staff zero; not an official chart or national datum.",
+      "assembly_status": "source_registered",
+      "limitations": [
+        "Does not cover 2025.",
+        "Station observations are point measurements, not gridded ocean fields.",
+        "The station reference level must not be assumed equivalent to chart datum or GEBCO mean sea level.",
+        "Existing provenance records unresolved 1 mm differences against a separate 2020-2024 CSV."
+      ]
+    },
+    {
+      "id": "glorys_daily",
+      "name": "GLORYS12 daily mean physics",
+      "product_id": "GLOBAL_MULTIYEAR_PHY_001_030",
+      "dataset_id": "cmems_mod_glo_phy_my_0.083deg_P1D-m",
+      "source": "/home/benie/Downloads/cmems_mod_glo_phy_my_0.083deg_P1D-m_1798041654462.nc",
+      "coverage": {
+        "start": "2020-01-01T00:00:00",
+        "end": "2025-12-31T00:00:00",
+        "records": 2192
+      },
+      "dimensions": {
+        "time": 2192,
+        "depth": 23,
+        "latitude": 18,
+        "longitude": 18
+      },
+      "variables": [
+        "bottomT",
+        "mlotst",
+        "siconc",
+        "sithick",
+        "so",
+        "thetao",
+        "uo",
+        "usi",
+        "vo",
+        "vsi",
+        "zos"
+      ],
+      "native_grid": {
+        "horizontal_resolution": "0.083 degrees",
+        "longitude_range": [
+          39.0000114,
+          40.4166794
+        ],
+        "latitude_range": [
+          -4.75,
+          -3.3333333
+        ],
+        "depth_range_m": [
+          0.494025,
+          109.7293
+        ]
+      },
+      "assembly_status": "source_registered",
+      "limitations": [
+        "Native grid is geographic and substantially coarser than the 250 m computational grid.",
+        "Interpolation to the computational grid does not create new physical resolution."
+      ]
+    },
+    {
+      "id": "glorys_hourly",
+      "name": "GLORYS12 hourly analysis and forecast physics",
+      "product_id": "GLOBAL_ANALYSISFORECAST_PHY_001_024",
+      "dataset_id": "cmems_mod_glo_phy_anfc_0.083deg_PT1H-m",
+      "source": "/home/benie/Downloads/cmems_mod_glo_phy_anfc_0.083deg_PT1H-m_1798042037063.nc",
+      "requested_coverage": {
+        "start": "2020-01-01",
+        "end": "2025-12-31T12:00:00"
+      },
+      "actual_coverage": {
+        "start": "2022-06-01T00:00:00",
+        "end": "2025-12-31T12:00:00",
+        "records": 31429
+      },
+      "dimensions": {
+        "time": 31429,
+        "depth": 1,
+        "latitude": 18,
+        "longitude": 18
+      },
+      "variables": [
+        "so",
+        "thetao",
+        "uo",
+        "vo",
+        "zos"
+      ],
+      "native_grid": {
+        "horizontal_resolution": "0.083 degrees",
+        "longitude_range": [
+          39.0000114,
+          40.4166794
+        ],
+        "latitude_range": [
+          -4.75,
+          -3.3333333
+        ],
+        "depth": "surface"
+      },
+      "assembly_status": "source_registered",
+      "limitations": [
+        "No hourly coverage from 2020-01-01 through 2022-05-31.",
+        "Surface-only depth dimension.",
+        "Do not infer missing hourly values from daily data without an explicit temporal interpolation policy."
+      ]
+    },
+    {
+      "id": "landsat_8_9",
+      "name": "Landsat 8 and 9 Collection 2 Level-2 scenes",
+      "source_directories": [
+        "/home/benie/Downloads/msa-port-twin-landsat/within-threshold",
+        "/home/benie/Downloads/msa-port-twin-landsat/below-threshold"
+      ],
+      "target_coverage": {
+        "start": "2020-01-01",
+        "end": "2025-12-31"
+      },
+      "scene_inventory": "data/processed/marine/landsat_quality/scene_inventory.csv",
+      "scene_count": 75,
+      "scene_status_counts": {
+        "assessed": 75
+      },
+      "prepared_products": [
+        "data/processed/marine/landsat_prepared",
+        "data/processed/marine/landsat_below_threshold_prepared"
+      ],
+      "quarterly_products": "data/processed/marine/landsat_quarterly",
+      "quarterly_provenance": "data/processed/marine/landsat_quarterly/composite_provenance.json",
+      "quarterly_record_count": 28,
+      "assembly_status": "source_registered_existing_preparation_available",
+      "limitations": [
+        "Within-threshold and below-threshold source scenes must remain distinguishable.",
+        "Quarterly composites are available for selected quarters, not every quarter in the target period.",
+        "Native prepared reflectance products are 30 m; aggregation to the 250 m computational grid requires an explicit method.",
+        "Optical reflectance and NDWI are not bathymetric depth measurements."
+      ]
+    },
+    {
+      "id": "gebco_bathymetry",
+      "name": "GEBCO 2026 bathymetry and spatial support",
+      "source_products": [
+        "data/processed/marine/bathymetry/approaches_gebco_2026.nc",
+        "data/processed/marine/bathymetry/port_operations_gebco_2026.nc"
+      ],
+      "common_grid_product": "data/processed/marine/bathymetry/projected/mombasa_common_spatial_domain_utm37s_250m.nc",
+      "assembly_status": "prepared_supporting_source",
+      "limitations": [
+        "250 m computational grid spacing does not imply 250 m bathymetric accuracy.",
+        "GEBCO vertical reference compatibility with the UH-SLC station reference remains unresolved.",
+        "Computational water masks do not define navigable fairways."
+      ]
+    },
+    {
+      "id": "era5_daily_wind",
+      "name": "ERA5 daily wind archives",
+      "source_directory": "data/raw/era5_daily_wind",
+      "archive_count_2020_2025": 72,
+      "archives": [
+        "era5_daily_wind_2019_12.zip",
+        "era5_daily_wind_2020_01.zip",
+        "era5_daily_wind_2020_02.zip",
+        "era5_daily_wind_2020_03.zip",
+        "era5_daily_wind_2020_04.zip",
+        "era5_daily_wind_2020_05.zip",
+        "era5_daily_wind_2020_06.zip",
+        "era5_daily_wind_2020_07.zip",
+        "era5_daily_wind_2020_08.zip",
+        "era5_daily_wind_2020_09.zip",
+        "era5_daily_wind_2020_10.zip",
+        "era5_daily_wind_2020_11.zip",
+        "era5_daily_wind_2020_12.zip",
+        "era5_daily_wind_2021_01.zip",
+        "era5_daily_wind_2021_02.zip",
+        "era5_daily_wind_2021_03.zip",
+        "era5_daily_wind_2021_04.zip",
+        "era5_daily_wind_2021_05.zip",
+        "era5_daily_wind_2021_06.zip",
+        "era5_daily_wind_2021_07.zip",
+        "era5_daily_wind_2021_08.zip",
+        "era5_daily_wind_2021_09.zip",
+        "era5_daily_wind_2021_10.zip",
+        "era5_daily_wind_2021_11.zip",
+        "era5_daily_wind_2021_12.zip",
+        "era5_daily_wind_2022_01.zip",
+        "era5_daily_wind_2022_02.zip",
+        "era5_daily_wind_2022_03.zip",
+        "era5_daily_wind_2022_04.zip",
+        "era5_daily_wind_2022_05.zip",
+        "era5_daily_wind_2022_06.zip",
+        "era5_daily_wind_2022_07.zip",
+        "era5_daily_wind_2022_08.zip",
+        "era5_daily_wind_2022_09.zip",
+        "era5_daily_wind_2022_10.zip",
+        "era5_daily_wind_2022_11.zip",
+        "era5_daily_wind_2022_12.zip",
+        "era5_daily_wind_2023_01.zip",
+        "era5_daily_wind_2023_02.zip",
+        "era5_daily_wind_2023_03.zip",
+        "era5_daily_wind_2023_04.zip",
+        "era5_daily_wind_2023_05.zip",
+        "era5_daily_wind_2023_06.zip",
+        "era5_daily_wind_2023_07.zip",
+        "era5_daily_wind_2023_08.zip",
+        "era5_daily_wind_2023_09.zip",
+        "era5_daily_wind_2023_10.zip",
+        "era5_daily_wind_2023_11.zip",
+        "era5_daily_wind_2023_12.zip",
+        "era5_daily_wind_2024_01.zip",
+        "era5_daily_wind_2024_02.zip",
+        "era5_daily_wind_2024_03.zip",
+        "era5_daily_wind_2024_04.zip",
+        "era5_daily_wind_2024_05.zip",
+        "era5_daily_wind_2024_06.zip",
+        "era5_daily_wind_2024_07.zip",
+        "era5_daily_wind_2024_08.zip",
+        "era5_daily_wind_2024_09.zip",
+        "era5_daily_wind_2024_10.zip",
+        "era5_daily_wind_2024_11.zip",
+        "era5_daily_wind_2024_12.zip",
+        "era5_daily_wind_2025_01.zip",
+        "era5_daily_wind_2025_02.zip",
+        "era5_daily_wind_2025_03.zip",
+        "era5_daily_wind_2025_04.zip",
+        "era5_daily_wind_2025_05.zip",
+        "era5_daily_wind_2025_06.zip",
+        "era5_daily_wind_2025_07.zip",
+        "era5_daily_wind_2025_08.zip",
+        "era5_daily_wind_2025_09.zip",
+        "era5_daily_wind_2025_10.zip",
+        "era5_daily_wind_2025_11.zip",
+        "era5_daily_wind_2025_12.zip"
+      ],
+      "target_coverage": {
+        "start": "2020-01-01",
+        "end": "2025-12-31"
+      },
+      "expected_variables": [
+        "u10",
+        "v10"
+      ],
+      "assembly_status": "source_registered_metadata_pending",
+      "limitations": [
+        "Archive contents, timestamps, units and spatial coverage must be carried into the assembled product metadata."
+      ],
+      "status": "source_registered",
+      "metadata_status": "inspected",
+      "archive_count": 72,
+      "variables": [
+        "u10",
+        "v10"
+      ]
+    },
+    {
+      "id": "shallow_water_simulations",
+      "name": "Mombasa shallow-water solver scenario outputs",
+      "source_directory": "data/processed/marine/shallow_water",
+      "scenario_files": [
+        "v2_calm_high_tide.nc",
+        "v2_calm_low_tide.nc",
+        "v2_calm_nominal_tide.nc",
+        "v2_eastward_3ms_high_tide.nc",
+        "v2_eastward_3ms_low_tide.nc",
+        "v2_eastward_3ms_nominal_tide.nc",
+        "v2_eastward_5ms_high_tide.nc",
+        "v2_eastward_5ms_low_tide.nc",
+        "v2_eastward_5ms_nominal_tide.nc",
+        "v2_northward_3ms_high_tide.nc",
+        "v2_northward_3ms_low_tide.nc",
+        "v2_northward_3ms_nominal_tide.nc",
+        "v2_southward_3ms_high_tide.nc",
+        "v2_southward_3ms_low_tide.nc",
+        "v2_southward_3ms_nominal_tide.nc",
+        "v2_westward_3ms_high_tide.nc",
+        "v2_westward_3ms_low_tide.nc",
+        "v2_westward_3ms_nominal_tide.nc"
+      ],
+      "scenario_count": 18,
+      "time_steps_per_scenario": 13,
+      "time_step_interval_seconds": 3600,
+      "simulation_duration_seconds": 43200,
+      "assembly_status": "existing_simulated_products",
+      "limitations": [
+        "These are simulated fields, not observations.",
+        "Scenario time is elapsed simulation time, not a real-world date/time.",
+        "Retain scenario configurations and source provenance."
+      ]
+    }
+  ],
+  "assembly_products": [
+    {
+      "id": "static_spatial",
+      "path": "data/processed/marine/assembled/marine_static_spatial.nc",
+      "status": "assembled",
+      "assembled_at_utc": "2026-12-30T14:33:43.183855+00:00",
+      "source": "data/processed/marine/bathymetry/projected/mombasa_common_spatial_domain_utm37s_250m.nc",
+      "method": "provenance_enriched_copy",
+      "output_path": "data/processed/marine/assembled/marine_static_spatial.nc"
+    },
+    {
+      "id": "ocean_daily",
+      "path": "data/processed/marine/assembled/marine_glorys_daily.nc",
+      "status": "assembled",
+      "assembled_at_utc": "2026-12-30T14:35:56.867044+00:00",
+      "source": "/home/benie/Downloads/cmems_mod_glo_phy_my_0.083deg_P1D-m_1798041654462.nc",
+      "method": "native_grid_provenance_preserving_copy",
+      "variables": [
+        "bottomT",
+        "mlotst",
+        "siconc",
+        "sithick",
+        "so",
+        "thetao",
+        "uo",
+        "usi",
+        "vo",
+        "vsi",
+        "zos"
+      ],
+      "temporal_coverage": "2020-01-01 to 2025-12-31",
+      "output_path": "data/processed/marine/assembled/marine_glorys_daily.nc"
+    },
+    {
+      "id": "ocean_hourly",
+      "path": "data/processed/marine/assembled/marine_glorys_hourly.nc",
+      "status": "assembled",
+      "assembled_at_utc": "2026-12-30T14:38:30.081528+00:00",
+      "source": "/home/benie/Downloads/cmems_mod_glo_phy_anfc_0.083deg_PT1H-m_1798042037063.nc",
+      "method": "native_grid_provenance_preserving_copy",
+      "variables": [
+        "so",
+        "thetao",
+        "uo",
+        "vo",
+        "zos"
+      ],
+      "temporal_coverage": "2022-06-01T00:00:00 to 2025-12-31T12:00:00",
+      "coverage_limitation": "Hourly data unavailable from 2020-01-01 through 2022-05-31.",
+      "output_path": "data/processed/marine/assembled/marine_glorys_hourly.nc"
+    },
+    {
+      "id": "tide_gauge",
+      "path": "data/processed/marine/assembled/marine_uhslc_observations.nc",
+      "status": "assembled",
+      "assembled_at_utc": "2026-12-30T14:42:45.070099+00:00",
+      "source": "data/raw/observations/uhslc/h101a_rqds_hourly_current.csv",
+      "method": "headerless_csv_to_time_series",
+      "record_count": 337862,
+      "missing_observation_count": 74463,
+      "temporal_coverage": "1986-06-17T10:00:00Z to 2024-12-31T23:00:00Z",
+      "target_period_coverage": "2020-01-01 to 2024-12-31",
+      "vertical_reference": "Station tide-staff zero; not an official chart or national datum.",
+      "output_path": "data/processed/marine/assembled/marine_uhslc_observations.nc"
+    },
+    {
+      "id": "optical_quarterly",
+      "path": "data/processed/marine/assembled/marine_landsat_quarterly.nc",
+      "status": "assembled",
+      "output_path": "data/processed/marine/assembled/marine_landsat_quarterly.nc",
+      "source_provenance": "data/processed/marine/landsat_quarterly/composite_provenance.json",
+      "method": "Grouped NetCDF; native zone grids preserved",
+      "zones": {
+        "approaches": {
+          "quarters": 14,
+          "width": 1118,
+          "height": 1667,
+          "crs": "EPSG:32737",
+          "resolution_m": 30
+        },
+        "port_operations": {
+          "quarters": 14,
+          "width": 460,
+          "height": 272,
+          "crs": "EPSG:32737",
+          "resolution_m": 30
+        }
+      },
+      "quarterly_records": 28,
+      "missing_quarters_not_interpolated": true
+    },
+    {
+      "id": "wind_daily",
+      "path": "data/processed/marine/assembled/marine_era5_daily.nc",
+      "status": "assembled",
+      "output_path": "data/processed/marine/assembled/marine_era5_daily.nc",
+      "method": "Monthly U/V NetCDF merge and chronological concatenation; native ERA5 grid preserved",
+      "period": "2020-01-01 to 2025-12-31",
+      "source_archives": 72,
+      "source_members": 144,
+      "variables": [
+        "u10",
+        "v10"
+      ],
+      "dimensions": {
+        "valid_time": 2192,
+        "latitude": 9,
+        "longitude": 9
+      },
+      "spatial_interpolation": false,
+      "excluded_archive": "era5_daily_wind_2019_12.zip"
+    },
+    {
+      "id": "hydrodynamic_scenarios",
+      "path": "data/processed/marine/assembled/marine_shallow_water_scenarios.nc",
+      "status": "assembled",
+      "output_path": "data/processed/marine/assembled/marine_shallow_water_scenarios.nc",
+      "method": "Scenario-indexed NetCDF concatenation; original grid, time coordinates, fields and scenario metadata retained",
+      "scenario_count": 18,
+      "scenario_names": [
+        "v2_calm_high_tide",
+        "v2_calm_low_tide",
+        "v2_calm_nominal_tide",
+        "v2_eastward_3ms_high_tide",
+        "v2_eastward_3ms_low_tide",
+        "v2_eastward_3ms_nominal_tide",
+        "v2_eastward_5ms_high_tide",
+        "v2_eastward_5ms_low_tide",
+        "v2_eastward_5ms_nominal_tide",
+        "v2_northward_3ms_high_tide",
+        "v2_northward_3ms_low_tide",
+        "v2_northward_3ms_nominal_tide",
+        "v2_southward_3ms_high_tide",
+        "v2_southward_3ms_low_tide",
+        "v2_southward_3ms_nominal_tide",
+        "v2_westward_3ms_high_tide",
+        "v2_westward_3ms_low_tide",
+        "v2_westward_3ms_nominal_tide"
+      ],
+      "dimensions": {
+        "scenario": 18,
+        "time_seconds": 13,
+        "northing": 199,
+        "easting": 131
+      },
+      "grid_crs": "EPSG:32737",
+      "grid_spacing_m": 250,
+      "classification": "simulated_not_observed",
+      "solver_rerun": false,
+      "spatial_interpolation": false,
+      "temporal_interpolation": false
+    }
+  ],
+  "validation": {
+    "stage": "stage_4_dataset_validation",
+    "performed_in_this_stage": true,
+    "status": "completed",
+    "completed_at_utc": "2026-12-30T16:03:34Z",
+    "checks_assessed": 25,
+    "checks_planned": 25,
+    "outcome": "pass_with_warnings",
+    "report_path": "docs/research/BE77-stage-4-dataset-validation.md",
+    "limitations": [
+      "Regional GLORYS and ERA5 grids do not resolve harbour-scale features.",
+      "Tide-gauge observations contain substantial missing periods.",
+      "Vertical-reference compatibility has not been established.",
+      "Landsat reflectance scaling provenance requires confirmation.",
+      "Shallow-water simulations have not been independently validated.",
+      "Predictive performance, generalisation and operational reliability were not assessed."
+    ]
+  },
+  "assembly_completed_at_utc": "2026-12-30T15:03:33.401955+00:00"
+}

@@ -50,6 +50,22 @@ def _source_resolution(dataset):
     }
 
 
+def _resolve_target_resolution(zone, target_resolution_m=None):
+    """Resolve and validate the target projected grid resolution."""
+    resolution = (
+        zone.target_resolution_m if target_resolution_m is None else target_resolution_m
+    )
+
+    if (
+        isinstance(resolution, bool)
+        or not isinstance(resolution, (int, np.integer))
+        or resolution <= 0
+    ):
+        raise ValueError("Target grid resolution must be a positive integer.")
+
+    return int(resolution)
+
+
 def _load_source(zone_name, source_dataset=None):
     if source_dataset is not None:
         return source_dataset.copy(deep=True)
@@ -66,9 +82,14 @@ def _load_source(zone_name, source_dataset=None):
         return dataset.load()
 
 
-def build_projected_bathymetry_grid(zone_name, source_dataset=None):
+def build_projected_bathymetry_grid(
+    zone_name,
+    source_dataset=None,
+    target_resolution_m=None,
+):
     """Build a projected bathymetry grid without modifying source data."""
     zone = get_zone(zone_name)
+    resolution = _resolve_target_resolution(zone, target_resolution_m)
     source = _load_source(zone_name, source_dataset)
 
     required = {"elevation_m", "bathymetry_m", "tid"}
@@ -135,8 +156,6 @@ def build_projected_bathymetry_grid(zone_name, source_dataset=None):
 
     if not valid_tid.any():
         raise ValueError("No valid underwater TID classifications.")
-
-    resolution = zone.target_resolution_m
 
     easting = _aligned_axis(
         np.nanmin(source_easting),
@@ -349,17 +368,35 @@ def build_projected_bathymetry_grid(zone_name, source_dataset=None):
     return grid
 
 
-def prepare_projected_bathymetry_grid(zone_name, output_dir=None):
-    """Build and save a projected grid with its provenance metadata."""
+def prepare_projected_bathymetry_grid(
+    zone_name,
+    output_dir=None,
+    target_resolution_m=None,
+):
+    """Build and save a projected grid with its provenance metadata.
+
+    Non-default resolutions are written as separate experimental products.
+    Registered zone resolutions and common spatial-domain products are
+    never modified.
+    """
     zone = get_zone(zone_name)
+    resolution = _resolve_target_resolution(zone, target_resolution_m)
+
     output_dir = Path(output_dir or PROJECTED_OUTPUT_DIR)
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    grid = build_projected_bathymetry_grid(zone_name)
-
-    output_path = output_dir / (
-        f"{zone.name}_gebco_2026_utm37s_{zone.target_resolution_m}m.nc"
+    grid = build_projected_bathymetry_grid(
+        zone_name,
+        target_resolution_m=resolution,
     )
+
+    resolution_suffix = (
+        f"{resolution}m"
+        if resolution == zone.target_resolution_m
+        else f"{resolution}m_experimental"
+    )
+
+    output_path = output_dir / (f"{zone.name}_gebco_2026_utm37s_{resolution_suffix}.nc")
     provenance_path = output_path.with_suffix(".provenance.json")
 
     grid.to_netcdf(output_path, engine="scipy")
@@ -373,7 +410,9 @@ def prepare_projected_bathymetry_grid(zone_name, output_dir=None):
         "output_file": str(output_path),
         "geographic_crs": GEOGRAPHIC_CRS,
         "projected_crs": PROJECTED_CRS,
-        "grid_resolution_m": zone.target_resolution_m,
+        "grid_resolution_m": resolution,
+        "registered_grid_resolution_m": zone.target_resolution_m,
+        "experimental_resolution": resolution != zone.target_resolution_m,
         "grid_alignment_origin_m": 0,
         "grid_width": grid.sizes["easting"],
         "grid_height": grid.sizes["northing"],
