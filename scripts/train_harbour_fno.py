@@ -425,9 +425,17 @@ def _check_static_scenario_compatibility(static_path, scenario_path, inventory):
         if static_bathy_name and "bathymetry_m" in scenarios:
             static_bathy = static[static_bathy_name].values
             scenario_bathy = scenarios["bathymetry_m"].isel(scenario=0).values
-            checks["bathymetry_matches"] = bool(
-                static_bathy.shape == scenario_bathy.shape
-                and np.allclose(static_bathy, scenario_bathy, equal_nan=True)
+
+            same_shape = static_bathy.shape == scenario_bathy.shape
+            same_finite_values = same_shape and np.array_equal(
+                static_bathy[np.isfinite(scenario_bathy)],
+                scenario_bathy[np.isfinite(scenario_bathy)],
+            )
+
+            checks["bathymetry_matches"] = bool(same_finite_values)
+            checks["scenario_bathymetry_finite_cells_within_static"] = bool(
+                same_shape
+                and np.all(~np.isfinite(scenario_bathy) | np.isfinite(static_bathy))
             )
 
         static_mask_name = next(
