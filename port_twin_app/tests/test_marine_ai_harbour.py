@@ -362,9 +362,10 @@ class HarbourExperimentRunnerTests(SimpleTestCase):
 
         manifest = {
             "status": "assembled",
-            "assembly_products": {
-                key: {"path": filename} for key, filename in self.PRODUCT_FILES.items()
-            },
+            "assembly_products": [
+                {"id": key, "path": filename}
+                for key, filename in self.PRODUCT_FILES.items()
+            ],
             "validation": {
                 "status": "completed",
                 "outcome": "pass_with_warnings",
