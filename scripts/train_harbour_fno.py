@@ -9,6 +9,7 @@ import argparse
 import json
 import logging
 import platform
+import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -272,6 +273,67 @@ def _resolve_product_path(manifest_path, record, filename):
     )
 
 
+def _portable_path(path, base_dir):
+    """Represent a resolved path relative to a stable directory."""
+    import os
+
+    return Path(
+        os.path.relpath(
+            Path(path).resolve(),
+            Path(base_dir).resolve(),
+        )
+    ).as_posix()
+
+
+def _extract_crs(dataset):
+    """Extract a CRS identifier from declared NetCDF metadata."""
+    candidates = (
+        "horizontal_crs",
+        "projected_crs",
+        "grid_crs",
+        "crs",
+    )
+
+    for attribute in candidates:
+        value = dataset.attrs.get(attribute)
+        if value:
+            match = re.search(r"EPSG\s*:\s*(\d+)", str(value), re.IGNORECASE)
+            if match:
+                return {
+                    "identifier": f"EPSG:{match.group(1)}",
+                    "source": f"global_attribute:{attribute}",
+                }
+
+    for variable_name, variable in dataset.variables.items():
+        mapping_name = variable.attrs.get("grid_mapping")
+        mapping_names = [mapping_name] if mapping_name else []
+        if variable_name == "spatial_ref":
+            mapping_names.append(variable_name)
+
+        for mapping in mapping_names:
+            if mapping not in dataset.variables:
+                continue
+
+            mapping_variable = dataset[mapping]
+            for attribute in ("crs_wkt", "spatial_ref"):
+                value = mapping_variable.attrs.get(attribute)
+                if not value:
+                    continue
+
+                match = re.search(
+                    r'ID\["EPSG"\s*,\s*(\d+)\]',
+                    str(value),
+                    re.IGNORECASE,
+                )
+                if match:
+                    return {
+                        "identifier": f"EPSG:{match.group(1)}",
+                        "source": f"variable:{mapping}.{attribute}",
+                    }
+
+    return None
+
+
 def _inspect_netcdf(path, required_variables):
     """Read a product's root schema and return compact metadata."""
     import xarray as xr
@@ -281,10 +343,11 @@ def _inspect_netcdf(path, required_variables):
         missing = sorted(set(required_variables) - set(variables))
         if missing:
             raise ValueError(f"{path.name} is missing required variables: {missing}")
+
         return {
             "dimensions": {name: int(size) for name, size in dataset.sizes.items()},
             "variables": variables,
-            "crs": dataset.attrs.get("crs") or dataset.attrs.get("spatial_ref"),
+            "crs": _extract_crs(dataset),
             "attributes": {
                 key: str(dataset.attrs[key])
                 for key in (
@@ -331,7 +394,7 @@ def inspect_assembled_products(manifest_path):
     records = _manifest_product_records(manifest)
 
     inventory = {
-        "manifest": str(manifest_path.resolve()),
+        "manifest": _portable_path(manifest_path, manifest_path.parent),
         "manifest_status": manifest.get("status"),
         "assembly_validation": manifest.get("validation", {}),
         "products": {},
@@ -372,7 +435,7 @@ def inspect_assembled_products(manifest_path):
         resolved[product_key] = path
         inventory["products"][product_key] = {
             "filename": path.name,
-            "path": str(path),
+            "path": _portable_path(path, manifest_path.parent),
             "size_bytes": path.stat().st_size,
             "role": specification["role"],
             "schema": schema,
@@ -681,15 +744,15 @@ def main():
 
     results = {
         "model_version": checkpoint["model_version"],
-        "dataset": str(dataset_path),
-        "assembly_manifest": str(manifest_path),
-        "checkpoint": str(checkpoint_path),
+        "dataset": _portable_path(dataset_path, manifest_path.parent),
+        "assembly_manifest": _portable_path(manifest_path, manifest_path.parent),
+        "checkpoint": _portable_path(checkpoint_path, output_dir),
         "device": str(device),
         "training_config": vars(config),
         "training": training_result,
         "evaluation": evaluation,
-        "dataset_inventory": str(inventory_path),
-        "runtime_diagnostics": str(runtime_path),
+        "dataset_inventory": _portable_path(inventory_path, output_dir),
+        "runtime_diagnostics": _portable_path(runtime_path, output_dir),
         "limitations": LIMITATIONS,
     }
     write_json(metrics_path, results)
