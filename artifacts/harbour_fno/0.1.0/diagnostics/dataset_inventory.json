@@ -1,0 +1,269 @@
+{
+  "manifest": "assembly_manifest.json",
+  "manifest_status": "assembled",
+  "assembly_validation": {
+    "stage": "stage_4_dataset_validation",
+    "performed_in_this_stage": true,
+    "status": "completed",
+    "completed_at_utc": "2026-12-30T16:03:34Z",
+    "checks_assessed": 25,
+    "checks_planned": 25,
+    "outcome": "pass_with_warnings",
+    "report_path": "docs/research/BE77-stage-4-dataset-validation.md",
+    "limitations": [
+      "Regional GLORYS and ERA5 grids do not resolve harbour-scale features.",
+      "Tide-gauge observations contain substantial missing periods.",
+      "Vertical-reference compatibility has not been established.",
+      "Landsat reflectance scaling provenance requires confirmation.",
+      "Shallow-water simulations have not been independently validated.",
+      "Predictive performance, generalisation and operational reliability were not assessed."
+    ]
+  },
+  "products": {
+    "hydrodynamic_scenarios": {
+      "filename": "marine_shallow_water_scenarios.nc",
+      "path": "marine_shallow_water_scenarios.nc",
+      "size_bytes": 31592791,
+      "role": "Sole supervised source for training, validation and testing.",
+      "schema": {
+        "dimensions": {
+          "scenario": 18,
+          "time_seconds": 13,
+          "northing": 199,
+          "easting": 131
+        },
+        "variables": [
+          "bathymetry_m",
+          "boundary_volume_exchange_m3",
+          "configuration",
+          "current_u_ms",
+          "current_v_ms",
+          "scenario_description",
+          "source_file",
+          "source_global_attributes_json",
+          "water_level_m",
+          "water_mask",
+          "water_volume_m3"
+        ],
+        "crs": {
+          "identifier": "EPSG:32737",
+          "source": "global_attribute:grid_crs"
+        },
+        "attributes": {
+          "title": "Mombasa shallow-water hydrodynamic simulation scenarios",
+          "time_semantics": "Elapsed seconds from each independent scenario's start; not calendar timestamps"
+        }
+      },
+      "validation": "passed"
+    },
+    "static_spatial": {
+      "filename": "marine_static_spatial.nc",
+      "path": "marine_static_spatial.nc",
+      "size_bytes": 827373,
+      "role": "Independent static-grid, bathymetry and water-mask consistency checks; not additional model input channels.",
+      "schema": {
+        "dimensions": {
+          "northing": 199,
+          "easting": 131
+        },
+        "variables": [
+          "approaches_extent_mask",
+          "bathymetry_m",
+          "connected_computational_water_mask",
+          "disconnected_source_supported_water_mask",
+          "elevation_m",
+          "gebco_source_elevation_m",
+          "gebco_source_tid",
+          "land_mask",
+          "port_operations_extent_mask",
+          "preliminary_water_mask",
+          "source_classification_coverage_mask",
+          "source_coverage",
+          "source_supported_water_mask",
+          "spatial_ref",
+          "tid",
+          "unclassified_mask"
+        ],
+        "crs": {
+          "identifier": "EPSG:32737",
+          "source": "global_attribute:horizontal_crs"
+        },
+        "attributes": {}
+      },
+      "validation": "passed"
+    },
+    "wind_daily": {
+      "filename": "marine_era5_daily.nc",
+      "path": "marine_era5_daily.nc",
+      "size_bytes": 1148258,
+      "role": "External regional wind-forcing context. Calendar dates cannot be aligned to elapsed-time simulation scenarios.",
+      "schema": {
+        "dimensions": {
+          "valid_time": 2192,
+          "latitude": 9,
+          "longitude": 9
+        },
+        "variables": [
+          "u10",
+          "v10"
+        ],
+        "crs": null,
+        "attributes": {
+          "title": "ERA5 daily mean 10 metre wind components over Mombasa",
+          "institution": "European Centre for Medium-Range Weather Forecasts"
+        }
+      },
+      "validation": "passed"
+    },
+    "ocean_daily": {
+      "filename": "marine_glorys_daily.nc",
+      "path": "marine_glorys_daily.nc",
+      "size_bytes": 116308220,
+      "role": "External regional hydrodynamic context; not event-matched validation because grids and time semantics differ.",
+      "schema": {
+        "dimensions": {
+          "time": 2192,
+          "latitude": 18,
+          "longitude": 18,
+          "depth": 23
+        },
+        "variables": [
+          "bottomT",
+          "mlotst",
+          "siconc",
+          "sithick",
+          "so",
+          "thetao",
+          "uo",
+          "usi",
+          "vo",
+          "vsi",
+          "zos"
+        ],
+        "crs": null,
+        "attributes": {
+          "title": "daily mean fields from Global Ocean Physics Analysis and Forecast updated Daily",
+          "institution": "MERCATOR OCEAN",
+          "source": "MERCATOR GLORYS12V1"
+        }
+      },
+      "validation": "passed"
+    },
+    "ocean_hourly": {
+      "filename": "marine_glorys_hourly.nc",
+      "path": "marine_glorys_hourly.nc",
+      "size_bytes": 90161568,
+      "role": "Higher-frequency regional hydrodynamic context; not event-matched validation.",
+      "schema": {
+        "dimensions": {
+          "time": 31429,
+          "depth": 1,
+          "latitude": 18,
+          "longitude": 18
+        },
+        "variables": [
+          "so",
+          "thetao",
+          "uo",
+          "vo",
+          "zos"
+        ],
+        "crs": null,
+        "attributes": {
+          "title": "hourly mean fields from Global Ocean Physics Analysis and Forecast updated Daily",
+          "institution": "Mercator Ocean International",
+          "source": "MOI GLO12"
+        }
+      },
+      "validation": "passed"
+    },
+    "optical_quarterly": {
+      "filename": "marine_landsat_quarterly.nc",
+      "path": "marine_landsat_quarterly.nc",
+      "size_bytes": 301844395,
+      "role": "Independent optical and observation-coverage context. Its quarterly 30 m grids are not baseline FNO inputs.",
+      "schema": {
+        "groups": {
+          "approaches": {
+            "variables": [
+              "band",
+              "band_name_strlen",
+              "bounds",
+              "contributing_scene_count",
+              "eligible_pixel_count",
+              "observation_count",
+              "provenance_json",
+              "provenance_strlen",
+              "quarter_label",
+              "quarter_label_strlen",
+              "source_scene_count",
+              "spatial_ref",
+              "surface_reflectance",
+              "time",
+              "time_bounds",
+              "x",
+              "y"
+            ],
+            "dimensions": {}
+          },
+          "port_operations": {
+            "variables": [
+              "band",
+              "band_name_strlen",
+              "bounds",
+              "contributing_scene_count",
+              "eligible_pixel_count",
+              "observation_count",
+              "provenance_json",
+              "provenance_strlen",
+              "quarter_label",
+              "quarter_label_strlen",
+              "source_scene_count",
+              "spatial_ref",
+              "surface_reflectance",
+              "time",
+              "time_bounds",
+              "x",
+              "y"
+            ],
+            "dimensions": {}
+          }
+        },
+        "format": "grouped NetCDF/HDF5"
+      },
+      "validation": "passed"
+    },
+    "tide_gauge": {
+      "filename": "marine_uhslc_observations.nc",
+      "path": "marine_uhslc_observations.nc",
+      "size_bytes": 3154915,
+      "role": "Independent point sea-level context. Temporal and vertical datum compatibility with simulations is not established.",
+      "schema": {
+        "dimensions": {
+          "time": 337862
+        },
+        "variables": [
+          "observation_missing",
+          "sea_level"
+        ],
+        "crs": null,
+        "attributes": {
+          "title": "UHSLC Mombasa research-quality hourly sea-level observations",
+          "institution": "University of Hawaii Sea Level Center"
+        }
+      },
+      "validation": "passed"
+    }
+  },
+  "product_count": 7,
+  "static_scenario_compatibility": {
+    "checks": {
+      "easting_coordinates_match": true,
+      "northing_coordinates_match": true,
+      "bathymetry_matches": true,
+      "water_mask_matches": true,
+      "scenario_bathymetry_finite_cells_within_static": true
+    },
+    "status": "passed"
+  }
+}
