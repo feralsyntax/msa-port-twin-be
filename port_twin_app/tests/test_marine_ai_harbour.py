@@ -21,6 +21,11 @@ from port_twin_app.services.marine_ai.harbour_training import (
     fit_normalization,
     masked_mse,
 )
+from scripts.train_harbour_fno import (
+    inspect_assembled_products,
+    write_experiment_report,
+    write_json,
+)
 
 
 class HarbourFNOModelTests(SimpleTestCase):
@@ -259,3 +264,208 @@ class HarbourTrainingIntegrationTests(SimpleTestCase):
             "current_u_ms_rmse",
             metrics["overall"]["persistence"],
         )
+
+
+class HarbourExperimentRunnerTests(SimpleTestCase):
+    PRODUCT_FILES = {
+        "hydrodynamic_scenarios": "marine_shallow_water_scenarios.nc",
+        "static_spatial": "marine_static_spatial.nc",
+        "wind_daily": "marine_era5_daily.nc",
+        "ocean_daily": "marine_glorys_daily.nc",
+        "ocean_hourly": "marine_glorys_hourly.nc",
+        "optical_quarterly": "marine_landsat_quarterly.nc",
+        "tide_gauge": "marine_uhslc_observations.nc",
+    }
+
+    def setUp(self):
+        import h5py
+
+        self.temp_directory = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp_directory.name)
+        self.manifest_path = self.root / "assembly_manifest.json"
+
+        # Supervised shallow-water scenario product.
+        coordinates = {
+            "scenario": ["scenario_01"],
+            "time_seconds": [0],
+            "northing": [9521250, 9521500],
+            "easting": [561500, 561750],
+        }
+        scenario = xr.Dataset(
+            data_vars={
+                "water_level_m": (
+                    ("scenario", "time_seconds", "northing", "easting"),
+                    np.ones((1, 1, 2, 2), dtype=np.float32),
+                ),
+                "current_u_ms": (
+                    ("scenario", "time_seconds", "northing", "easting"),
+                    np.ones((1, 1, 2, 2), dtype=np.float32),
+                ),
+                "current_v_ms": (
+                    ("scenario", "time_seconds", "northing", "easting"),
+                    np.ones((1, 1, 2, 2), dtype=np.float32),
+                ),
+                "bathymetry_m": (
+                    ("scenario", "northing", "easting"),
+                    np.full((1, 2, 2), 10.0, dtype=np.float32),
+                ),
+                "water_mask": (
+                    ("scenario", "northing", "easting"),
+                    np.ones((1, 2, 2), dtype=np.float32),
+                ),
+            },
+            coords=coordinates,
+        )
+        scenario.to_netcdf(self.root / self.PRODUCT_FILES["hydrodynamic_scenarios"])
+
+        # Static spatial product sharing the scenario grid.
+        static = xr.Dataset(
+            data_vars={
+                "bathymetry": (
+                    ("northing", "easting"),
+                    np.full((2, 2), 10.0, dtype=np.float32),
+                ),
+                "connected_computational_water_mask": (
+                    ("northing", "easting"),
+                    np.ones((2, 2), dtype=np.int8),
+                ),
+            },
+            coords={
+                "northing": coordinates["northing"],
+                "easting": coordinates["easting"],
+            },
+        )
+        static.to_netcdf(self.root / self.PRODUCT_FILES["static_spatial"])
+
+        # Regional and observational products.
+        variables = {
+            "wind_daily": ("u10", "v10"),
+            "ocean_daily": ("zos", "uo", "vo"),
+            "ocean_hourly": ("zos", "uo", "vo"),
+            "tide_gauge": ("sea_level",),
+        }
+        for product, names in variables.items():
+            dataset = xr.Dataset(
+                {name: (("time",), np.array([1.0], dtype=np.float32)) for name in names}
+            )
+            dataset.to_netcdf(self.root / self.PRODUCT_FILES[product])
+
+        # Landsat is a grouped NetCDF/HDF5 product.
+        landsat_path = self.root / self.PRODUCT_FILES["optical_quarterly"]
+        with h5py.File(landsat_path, "w") as dataset:
+            for group_name in ("approaches", "port_operations"):
+                group = dataset.create_group(group_name)
+                group.create_dataset(
+                    "surface_reflectance",
+                    data=np.ones((1, 4, 2, 2), dtype=np.float32),
+                )
+
+        manifest = {
+            "status": "assembled",
+            "assembly_products": {
+                key: {"path": filename} for key, filename in self.PRODUCT_FILES.items()
+            },
+            "validation": {
+                "status": "completed",
+                "outcome": "pass_with_warnings",
+            },
+        }
+        self.manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+    def tearDown(self):
+        self.temp_directory.cleanup()
+
+    def test_inventories_and_validates_all_seven_products(self):
+        inventory, resolved = inspect_assembled_products(self.manifest_path)
+
+        self.assertEqual(inventory["product_count"], 7)
+        self.assertEqual(len(inventory["products"]), 7)
+        self.assertEqual(set(resolved), set(self.PRODUCT_FILES))
+        self.assertTrue(
+            all(
+                product["validation"] == "passed"
+                for product in inventory["products"].values()
+            )
+        )
+        self.assertEqual(
+            inventory["assembly_validation"]["outcome"],
+            "pass_with_warnings",
+        )
+        self.assertEqual(
+            inventory["static_scenario_compatibility"]["status"],
+            "passed",
+        )
+
+    def test_rejects_product_missing_required_variables(self):
+        bad_path = self.root / self.PRODUCT_FILES["wind_daily"]
+        xr.Dataset({"u10": (("time",), np.array([1.0], dtype=np.float32))}).to_netcdf(
+            bad_path, mode="w"
+        )
+
+        with self.assertRaisesRegex(
+            ValueError,
+            "missing required variables",
+        ):
+            inspect_assembled_products(self.manifest_path)
+
+    def test_rejects_static_scenario_bathymetry_mismatch(self):
+        static_path = self.root / self.PRODUCT_FILES["static_spatial"]
+        static = xr.Dataset(
+            data_vars={
+                "bathymetry": (
+                    ("northing", "easting"),
+                    np.full((2, 2), 99.0, dtype=np.float32),
+                ),
+                "connected_computational_water_mask": (
+                    ("northing", "easting"),
+                    np.ones((2, 2), dtype=np.int8),
+                ),
+            },
+            coords={
+                "northing": [9521250, 9521500],
+                "easting": [561500, 561750],
+            },
+        )
+        static.to_netcdf(static_path, mode="w")
+
+        with self.assertRaisesRegex(
+            ValueError,
+            "Static/scenario consistency checks failed",
+        ):
+            inspect_assembled_products(self.manifest_path)
+
+    def test_writes_inventory_and_experiment_report(self):
+        inventory, _ = inspect_assembled_products(self.manifest_path)
+
+        inventory_path = self.root / "inventory.json"
+        report_path = self.root / "report.md"
+
+        write_json(inventory_path, inventory)
+        write_experiment_report(
+            report_path,
+            inventory,
+            {"device": "cpu"},
+            {
+                "model_version": "harbour-fno-0.1.0",
+                "best_epoch": 1,
+                "best_validation_loss": 0.25,
+            },
+            {
+                "overall": {
+                    "model": {"water_level_m_rmse": 0.1},
+                    "persistence": {"water_level_m_rmse": 0.2},
+                }
+            },
+        )
+
+        self.assertTrue(inventory_path.is_file())
+        self.assertTrue(report_path.is_file())
+        self.assertEqual(
+            json.loads(inventory_path.read_text())["product_count"],
+            7,
+        )
+
+        report = report_path.read_text()
+        self.assertIn("Experiment design", report)
+        self.assertIn("Limitations", report)
+        self.assertIn("pass", report.lower())
