@@ -417,9 +417,13 @@ class HarbourExperimentRunnerTests(SimpleTestCase):
         static_path = self.root / self.PRODUCT_FILES["static_spatial"]
         static = xr.Dataset(
             data_vars={
-                "bathymetry": (
+                "bathymetry_m": (
                     ("northing", "easting"),
                     np.full((2, 2), 99.0, dtype=np.float32),
+                ),
+                "elevation_m": (
+                    ("northing", "easting"),
+                    np.full((2, 2), -99.0, dtype=np.float32),
                 ),
                 "connected_computational_water_mask": (
                     ("northing", "easting"),
