@@ -321,9 +321,13 @@ class HarbourExperimentRunnerTests(SimpleTestCase):
         # Static spatial product sharing the scenario grid.
         static = xr.Dataset(
             data_vars={
-                "bathymetry": (
+                "bathymetry_m": (
                     ("northing", "easting"),
                     np.full((2, 2), 10.0, dtype=np.float32),
+                ),
+                "elevation_m": (
+                    ("northing", "easting"),
+                    np.full((2, 2), -10.0, dtype=np.float32),
                 ),
                 "connected_computational_water_mask": (
                     ("northing", "easting"),
