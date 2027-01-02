@@ -51,7 +51,11 @@ PRODUCTS = {
             "Independent static-grid, bathymetry and water-mask consistency "
             "checks; not additional model input channels."
         ),
-        "required_variables": ("bathymetry",),
+        "required_variables": [
+            "bathymetry_m",
+            "connected_computational_water_mask",
+            "elevation_m",
+        ],
     },
     "wind_daily": {
         "filename": "marine_era5_daily.nc",
