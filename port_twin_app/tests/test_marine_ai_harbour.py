@@ -316,6 +316,7 @@ class HarbourExperimentRunnerTests(SimpleTestCase):
             },
             coords=coordinates,
         )
+        scenario.attrs["grid_crs"] = "EPSG:32737"
         scenario.to_netcdf(self.root / self.PRODUCT_FILES["hydrodynamic_scenarios"])
 
         # Static spatial product sharing the scenario grid.
@@ -339,6 +340,7 @@ class HarbourExperimentRunnerTests(SimpleTestCase):
                 "easting": coordinates["easting"],
             },
         )
+        static.attrs["horizontal_crs"] = "EPSG:32737"
         static.to_netcdf(self.root / self.PRODUCT_FILES["static_spatial"])
 
         # Regional and observational products.
@@ -399,6 +401,29 @@ class HarbourExperimentRunnerTests(SimpleTestCase):
         self.assertEqual(
             inventory["static_scenario_compatibility"]["status"],
             "passed",
+        )
+        self.assertEqual(
+            inventory["manifest"],
+            "assembly_manifest.json",
+        )
+
+        for product in inventory["products"].values():
+            self.assertFalse(Path(product["path"]).is_absolute())
+
+        self.assertEqual(
+            inventory["products"]["static_spatial"]["schema"]["crs"],
+            {
+                "identifier": "EPSG:32737",
+                "source": "global_attribute:horizontal_crs",
+            },
+        )
+
+        self.assertEqual(
+            inventory["products"]["hydrodynamic_scenarios"]["schema"]["crs"],
+            {
+                "identifier": "EPSG:32737",
+                "source": "global_attribute:grid_crs",
+            },
         )
 
     def test_rejects_product_missing_required_variables(self):
