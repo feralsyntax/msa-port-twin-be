@@ -215,16 +215,24 @@ def _find_manifest(data_dir):
 
 def _manifest_product_records(manifest):
     products = manifest.get("assembly_products")
+
     if isinstance(products, dict):
         return products
+
     if isinstance(products, list):
         records = {}
         for item in products:
             if isinstance(item, dict):
-                key = item.get("name") or item.get("product") or item.get("key")
+                key = (
+                    item.get("id")
+                    or item.get("name")
+                    or item.get("product")
+                    or item.get("key")
+                )
                 if key:
                     records[str(key)] = item
         return records
+
     raise ValueError("Manifest has no usable assembly_products section.")
 
 
