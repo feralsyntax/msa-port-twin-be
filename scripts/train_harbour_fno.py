@@ -495,6 +495,7 @@ def write_experiment_report(path, inventory, runtime, training, evaluation):
         f"- Model: `{training.get('model_version', 'harbour-fno-0.1.0')}`",
         f"- Device: `{runtime['device']}`",
         f"- Assembled products inventoried: {inventory['product_count']}",
+        f"- Assembly validation: `{inventory.get('assembly_validation', {}).get('outcome', 'not recorded')}`",
         "",
         "## Experiment design",
         "",
